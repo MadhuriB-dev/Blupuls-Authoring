@@ -15,7 +15,29 @@ namespace Bluepuls_Authoring_Tool.Views
         public MainWindow()
         {
             InitializeComponent();
+            FitWindowToWorkArea();
+            Loaded += (_, _) => FitWindowToWorkArea();
             Closed += MainWindow_Closed;
+        }
+
+        private void FitWindowToWorkArea()
+        {
+            var workArea = SystemParameters.WorkArea;
+            if (workArea.Width <= 100 || workArea.Height <= 100) return;
+
+            MaxWidth = workArea.Width;
+            MaxHeight = workArea.Height;
+            MinWidth = Math.Min(MinWidth, workArea.Width * 0.9);
+            MinHeight = Math.Min(MinHeight, workArea.Height * 0.9);
+
+            double maxStartupWidth = Math.Floor(workArea.Width * 0.94);
+            double maxStartupHeight = Math.Floor(workArea.Height * 0.94);
+
+            if (Width > maxStartupWidth) Width = Math.Max(MinWidth, maxStartupWidth);
+            if (Height > maxStartupHeight) Height = Math.Max(MinHeight, maxStartupHeight);
+
+            Left = workArea.Left + Math.Max(0, (workArea.Width - Width) / 2);
+            Top = workArea.Top + Math.Max(0, (workArea.Height - Height) / 2);
         }
 
         private void MainWindow_Closed(object? sender, EventArgs e)
@@ -39,28 +61,22 @@ namespace Bluepuls_Authoring_Tool.Views
             Application.Current.Shutdown();
         }
 
-        private void EditableComboCell_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        private void EditableComboCell_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
         {
+            if (e.Handled) return;
             if (sender is DataGridCell { IsEditing: false, IsReadOnly: false, Column: DataGridTemplateColumn } cell)
             {
+                if (!cell.IsMouseOver) return;
+                var grid = FindVisualParent<DataGrid>(cell);
+                if (grid == null) return;
+
+                var row = FindVisualParent<DataGridRow>(cell);
+                if (row != null && !row.IsSelected) return;
+
                 if (!cell.IsFocused)
                     cell.Focus();
 
-                var grid = FindVisualParent<DataGrid>(cell);
-                if (grid != null)
-                {
-                    if (grid.SelectionUnit != DataGridSelectionUnit.FullRow)
-                    {
-                        if (!cell.IsSelected) cell.IsSelected = true;
-                    }
-                    else
-                    {
-                        var row = FindVisualParent<DataGridRow>(cell);
-                        if (row != null && !row.IsSelected)
-                            row.IsSelected = true;
-                    }
-                    grid.BeginEdit(e);
-                }
+                grid.BeginEdit();
             }
         }
 

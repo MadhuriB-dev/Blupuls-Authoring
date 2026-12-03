@@ -24,12 +24,15 @@ namespace Bluepuls_Authoring_Tool.ViewModels
         private readonly Dictionary<string, DiagnosticPackage> _loadedPackages = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, DlcTreeNode> _ecuNodeLookup = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<DiagnosticLayer, DlcTreeNode> _layerNodeLookup = new();
+        private readonly Dictionary<string, DataObjectProperty> _dopLookupByKey = new(StringComparer.OrdinalIgnoreCase);
         private readonly List<string> _tempWorkspaces = new();
 
         private string _selectedOdxProject = string.Empty;
         private string _selectedEcu = string.Empty;
         private DiagnosticPackage? _currentPackage;
         private DiagnosticLayer? _activeLayer;
+        private DiagnosticLayer? _lastPopulatedLayer;
+        private bool _isShowingGlobalIso;
         private DlcTreeNode? _selectedTreeNode;
         private DlcTreeNode? _lastSelectedTreeNode;
         private DlcTreeNode? _pendingProgrammaticTarget;
@@ -222,16 +225,20 @@ namespace Bluepuls_Authoring_Tool.ViewModels
         public DlcTreeNode? SelectedTreeNode
         {
             get => _selectedTreeNode;
-            set { _selectedTreeNode = value; OnPropertyChanged(); }
+            set { if (ReferenceEquals(_selectedTreeNode, value)) return; _selectedTreeNode = value; OnPropertyChanged(); }
         }
+
+        public bool HasSelectedService => _selectedService != null;
 
         public DiagnosticService? SelectedService
         {
             get => _selectedService;
             set
             {
+                if (ReferenceEquals(_selectedService, value)) return;
                 _selectedService = value;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(HasSelectedService));
                 SyncServiceParamsFromSelection();
                 EditServiceNrcsText = value != null ? string.Join(", ", value.NegativeResponses) : string.Empty;
                 OnPropertyChanged(nameof(SelectedServiceRequestPreview));
@@ -243,13 +250,13 @@ namespace Bluepuls_Authoring_Tool.ViewModels
         public DiagnosticParameter? SelectedRequestParam
         {
             get => _selectedRequestParam;
-            set { _selectedRequestParam = value; OnPropertyChanged(); }
+            set { if (ReferenceEquals(_selectedRequestParam, value)) return; _selectedRequestParam = value; OnPropertyChanged(); }
         }
 
         public DiagnosticParameter? SelectedResponseParam
         {
             get => _selectedResponseParam;
-            set { _selectedResponseParam = value; OnPropertyChanged(); }
+            set { if (ReferenceEquals(_selectedResponseParam, value)) return; _selectedResponseParam = value; OnPropertyChanged(); }
         }
 
         public DiagnosticDataIdentifier? SelectedDid
@@ -257,6 +264,7 @@ namespace Bluepuls_Authoring_Tool.ViewModels
             get => _selectedDid;
             set
             {
+                if (ReferenceEquals(_selectedDid, value)) return;
                 _selectedDid = value;
                 OnPropertyChanged();
                 LoadDidIntoEditor(value);
@@ -268,6 +276,7 @@ namespace Bluepuls_Authoring_Tool.ViewModels
             get => _selectedDop;
             set
             {
+                if (ReferenceEquals(_selectedDop, value)) return;
                 _selectedDop = value;
                 OnPropertyChanged();
                 LoadDopIntoEditor(value);
@@ -279,6 +288,7 @@ namespace Bluepuls_Authoring_Tool.ViewModels
             get => _selectedDtc;
             set
             {
+                if (ReferenceEquals(_selectedDtc, value)) return;
                 _selectedDtc = value;
                 OnPropertyChanged();
                 if (value != null)
@@ -296,6 +306,7 @@ namespace Bluepuls_Authoring_Tool.ViewModels
             get => _selectedComParam;
             set
             {
+                if (ReferenceEquals(_selectedComParam, value)) return;
                 _selectedComParam = value;
                 OnPropertyChanged();
                 if (value != null)
@@ -311,27 +322,28 @@ namespace Bluepuls_Authoring_Tool.ViewModels
         public IsoConnectionRow? SelectedIsoConnection
         {
             get => _selectedIsoConnection;
-            set { _selectedIsoConnection = value; OnPropertyChanged(); }
+            set { if (ReferenceEquals(_selectedIsoConnection, value)) return; _selectedIsoConnection = value; OnPropertyChanged(); }
         }
 
         public VariantPatternRow? SelectedVariantPattern
         {
             get => _selectedVariantPattern;
-            set { _selectedVariantPattern = value; OnPropertyChanged(); }
+            set { if (ReferenceEquals(_selectedVariantPattern, value)) return; _selectedVariantPattern = value; OnPropertyChanged(); }
         }
 
         // Editor Bindable Properties - DID
-        public string EditDidHex { get => _editDidHex; set { _editDidHex = value; OnPropertyChanged(); } }
-        public string EditDidName { get => _editDidName; set { _editDidName = value; OnPropertyChanged(); } }
-        public string EditDidLongName { get => _editDidLongName; set { _editDidLongName = value; OnPropertyChanged(); } }
-        public string EditDidCategory { get => _editDidCategory; set { _editDidCategory = value; OnPropertyChanged(); } }
-        public string EditDidAccess { get => _editDidAccess; set { _editDidAccess = value; OnPropertyChanged(); } }
+        public string EditDidHex { get => _editDidHex; set { if (_editDidHex == value) return; _editDidHex = value; OnPropertyChanged(); } }
+        public string EditDidName { get => _editDidName; set { if (_editDidName == value) return; _editDidName = value; OnPropertyChanged(); } }
+        public string EditDidLongName { get => _editDidLongName; set { if (_editDidLongName == value) return; _editDidLongName = value; OnPropertyChanged(); } }
+        public string EditDidCategory { get => _editDidCategory; set { if (_editDidCategory == value) return; _editDidCategory = value; OnPropertyChanged(); } }
+        public string EditDidAccess { get => _editDidAccess; set { if (_editDidAccess == value) return; _editDidAccess = value; OnPropertyChanged(); } }
 
         public DataObjectProperty? EditDidSelectedDop
         {
             get => _editDidSelectedDop;
             set
             {
+                if (ReferenceEquals(_editDidSelectedDop, value)) return;
                 _editDidSelectedDop = value;
                 OnPropertyChanged();
                 if (value != null)
@@ -345,13 +357,13 @@ namespace Bluepuls_Authoring_Tool.ViewModels
             }
         }
 
-        public string EditDidDataType { get => _editDidDataType; set { _editDidDataType = value; OnPropertyChanged(); } }
-        public int EditDidByteLength { get => _editDidByteLength; set { _editDidByteLength = value; OnPropertyChanged(); } }
-        public string EditDidUnit { get => _editDidUnit; set { _editDidUnit = value; OnPropertyChanged(); } }
-        public double EditDidScalingFactor { get => _editDidScalingFactor; set { _editDidScalingFactor = value; OnPropertyChanged(); } }
-        public double EditDidOffset { get => _editDidOffset; set { _editDidOffset = value; OnPropertyChanged(); } }
-        public string EditDidDescription { get => _editDidDescription; set { _editDidDescription = value; OnPropertyChanged(); } }
-        public bool AutoSyncDidServices { get => _autoSyncDidServices; set { _autoSyncDidServices = value; OnPropertyChanged(); } }
+        public string EditDidDataType { get => _editDidDataType; set { if (_editDidDataType == value) return; _editDidDataType = value; OnPropertyChanged(); } }
+        public int EditDidByteLength { get => _editDidByteLength; set { if (_editDidByteLength == value) return; _editDidByteLength = value; OnPropertyChanged(); } }
+        public string EditDidUnit { get => _editDidUnit; set { if (_editDidUnit == value) return; _editDidUnit = value; OnPropertyChanged(); } }
+        public double EditDidScalingFactor { get => _editDidScalingFactor; set { if (_editDidScalingFactor == value) return; _editDidScalingFactor = value; OnPropertyChanged(); } }
+        public double EditDidOffset { get => _editDidOffset; set { if (_editDidOffset == value) return; _editDidOffset = value; OnPropertyChanged(); } }
+        public string EditDidDescription { get => _editDidDescription; set { if (_editDidDescription == value) return; _editDidDescription = value; OnPropertyChanged(); } }
+        public bool AutoSyncDidServices { get => _autoSyncDidServices; set { if (_autoSyncDidServices == value) return; _autoSyncDidServices = value; OnPropertyChanged(); } }
 
         // Editor Bindable Properties - DOP
         public string EditDopId { get => _editDopId; set { _editDopId = value; OnPropertyChanged(); } }
@@ -785,6 +797,82 @@ namespace Bluepuls_Authoring_Tool.ViewModels
             }
         }
 
+        public bool ExportPackageToFile(string filePath)
+        {
+            if (_currentPackage == null || string.IsNullOrWhiteSpace(filePath))
+                return false;
+
+            var layerNameSnapshot = _activeLayer?.ShortName ?? SelectedEcu;
+            var csvServicesSnapshot = Path.GetExtension(filePath).Equals(".csv", StringComparison.OrdinalIgnoreCase)
+                ? LayerServices.ToList()
+                : null;
+
+            WriteExportFile(_currentPackage, filePath, layerNameSnapshot, csvServicesSnapshot);
+            StatusMessage = $"Saved/Exported '{Path.GetFileName(filePath)}' with all authored edits.";
+            return true;
+        }
+
+        public async Task<bool> ExportPackageToFileAsync(string filePath)
+        {
+            if (IsBusy || _currentPackage == null || string.IsNullOrWhiteSpace(filePath))
+                return false;
+
+            string ext = Path.GetExtension(filePath).ToLowerInvariant();
+            string fileName = Path.GetFileName(filePath);
+            var pkgSnapshot = _currentPackage;
+            var layerNameSnapshot = _activeLayer?.ShortName ?? SelectedEcu;
+            var csvServicesSnapshot = ext == ".csv" ? LayerServices.ToList() : null;
+
+            IsBusy = true;
+            BusyMessage = $"Exporting '{fileName}'...";
+            StatusMessage = BusyMessage;
+
+            try
+            {
+                await Task.Run(() => WriteExportFile(pkgSnapshot, filePath, layerNameSnapshot, csvServicesSnapshot));
+                StatusMessage = $"Saved/Exported '{fileName}' with all authored edits.";
+                return true;
+            }
+            finally
+            {
+                IsBusy = false;
+                BusyMessage = string.Empty;
+            }
+        }
+
+        private static void WriteExportFile(
+            DiagnosticPackage pkgSnapshot,
+            string filePath,
+            string layerNameSnapshot,
+            List<DiagnosticService>? csvServicesSnapshot)
+        {
+            string ext = Path.GetExtension(filePath).ToLowerInvariant();
+            if (ext == ".pdx" || ext == ".zip")
+            {
+                OdxXmlSerializer.ExportToPdx(pkgSnapshot, filePath);
+            }
+            else if (ext == ".xlsx")
+            {
+                var exporter = new OdxExcelExporter();
+                exporter.ExportToExcel(pkgSnapshot, filePath);
+            }
+            else if (ext == ".csv" && csvServicesSnapshot != null)
+            {
+                var sb = new StringBuilder();
+                sb.AppendLine("Layer,OriginLayer,Scope,Category,ServiceIdHex,ServiceName,Semantic,SubFunction,Addressing");
+                foreach (var s in csvServicesSnapshot)
+                {
+                    sb.AppendLine($"\"{layerNameSnapshot}\",\"{s.DefinedInLayer}\",\"{s.InheritanceScope}\",\"{s.DataCategory}\",\"{s.ServiceIdHex}\",\"{s.ShortName}\",\"{s.Semantic}\",\"{s.SubFunctionHex}\",\"{s.Addressing}\"");
+                }
+                File.WriteAllText(filePath, sb.ToString(), Encoding.UTF8);
+            }
+            else
+            {
+                var xmlContent = OdxXmlSerializer.SerializePackageToOdxXml(pkgSnapshot);
+                File.WriteAllText(filePath, xmlContent, Encoding.UTF8);
+            }
+        }
+
         private async void ExecuteExport(object? parameter)
         {
             if (IsBusy) return;
@@ -805,58 +893,17 @@ namespace Bluepuls_Authoring_Tool.ViewModels
             if (saveFileDialog.ShowDialog() != true) return;
 
             string filePath = saveFileDialog.FileName;
-            string ext = Path.GetExtension(filePath).ToLowerInvariant();
             string fileName = Path.GetFileName(filePath);
-            var pkgSnapshot = _currentPackage;
-            var layerNameSnapshot = _activeLayer?.ShortName ?? SelectedEcu;
-            var csvServicesSnapshot = ext == ".csv" ? LayerServices.ToList() : null;
-
-            IsBusy = true;
-            BusyMessage = $"Exporting '{fileName}'...";
-            StatusMessage = BusyMessage;
 
             try
             {
-                await Task.Run(() =>
-                {
-                    if (ext == ".pdx" || ext == ".zip")
-                    {
-                        OdxXmlSerializer.ExportToPdx(pkgSnapshot, filePath);
-                    }
-                    else if (ext == ".xlsx")
-                    {
-                        var exporter = new OdxExcelExporter();
-                        exporter.ExportToExcel(pkgSnapshot, filePath);
-                    }
-                    else if (ext == ".csv" && csvServicesSnapshot != null)
-                    {
-                        var sb = new StringBuilder();
-                        sb.AppendLine("Layer,OriginLayer,Scope,Category,ServiceIdHex,ServiceName,Semantic,SubFunction,Addressing");
-                        foreach (var s in csvServicesSnapshot)
-                        {
-                            sb.AppendLine($"\"{layerNameSnapshot}\",\"{s.DefinedInLayer}\",\"{s.InheritanceScope}\",\"{s.DataCategory}\",\"{s.ServiceIdHex}\",\"{s.ShortName}\",\"{s.Semantic}\",\"{s.SubFunctionHex}\",\"{s.Addressing}\"");
-                        }
-                        File.WriteAllText(filePath, sb.ToString(), Encoding.UTF8);
-                    }
-                    else
-                    {
-                        var xmlContent = OdxXmlSerializer.SerializePackageToOdxXml(pkgSnapshot);
-                        File.WriteAllText(filePath, xmlContent, Encoding.UTF8);
-                    }
-                });
-
-                StatusMessage = $"Saved/Exported '{fileName}' with all authored edits.";
-                MessageBox.Show($"Saved '{fileName}' successfully.", "Export", MessageBoxButton.OK, MessageBoxImage.Information);
+                if (await ExportPackageToFileAsync(filePath))
+                    MessageBox.Show($"Saved '{fileName}' successfully.", "Export", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
                 StatusMessage = $"Export failed: {ex.Message}";
                 MessageBox.Show($"Export failed -- {ex.Message}", "Export Error", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-            finally
-            {
-                IsBusy = false;
-                BusyMessage = string.Empty;
             }
         }
 
@@ -934,6 +981,9 @@ namespace Bluepuls_Authoring_Tool.ViewModels
         {
             if (did == null || _activeLayer == null) return false;
             var oldServiceName = did.AssociatedService;
+            var oldHex = did.DidHex;
+            var oldOriginLayer = did.DefinedInLayer;
+            bool wasInherited = did.IsInherited;
 
             // If inherited from BaseVariant, promote to an Own override on active layer per ISO 22901-1
             if (did.IsInherited)
@@ -965,7 +1015,7 @@ namespace Bluepuls_Authoring_Tool.ViewModels
             }
 
             if (AutoSyncDidServices)
-                SyncDidServicesOnLayer(_activeLayer, did, oldServiceName);
+                SyncDidServicesOnLayer(_activeLayer, did, oldServiceName, oldHex, wasInherited ? oldOriginLayer : null);
 
             RefreshAfterLayerMutation(_activeLayer);
             SelectedDid = did;
@@ -987,6 +1037,8 @@ namespace Bluepuls_Authoring_Tool.ViewModels
         {
             if (did == null || dop == null || _activeLayer == null) return false;
 
+            var oldOriginLayer = did.DefinedInLayer;
+            bool wasInherited = did.IsInherited;
             if (did.IsInherited)
             {
                 did.IsInherited = false;
@@ -1003,7 +1055,7 @@ namespace Bluepuls_Authoring_Tool.ViewModels
             LoadDidIntoEditor(did);
 
             if (AutoSyncDidServices)
-                SyncDidServicesOnLayer(_activeLayer, did, did.AssociatedService);
+                SyncDidServicesOnLayer(_activeLayer, did, did.AssociatedService, did.DidHex, wasInherited ? oldOriginLayer : null);
 
             RefreshAfterLayerMutation(_activeLayer);
             SelectedDid = did;
@@ -1027,6 +1079,37 @@ namespace Bluepuls_Authoring_Tool.ViewModels
             AssignDopToDid(SelectedDid, dop);
         }
 
+        private static bool IsServiceLinkedToDid(DiagnosticService svc, string? serviceShortName, string didHex)
+        {
+            if (!string.IsNullOrWhiteSpace(serviceShortName) &&
+                svc.ShortName.Equals(serviceShortName, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            if ((svc.ServiceIdHex == "0x22" || svc.ServiceIdHex == "0x2E") && !string.IsNullOrWhiteSpace(didHex))
+            {
+                return svc.RequestParameters.Any(rp =>
+                    (rp.Semantic.Contains("DATA-ID", StringComparison.OrdinalIgnoreCase) || rp.Semantic.Equals("ID", StringComparison.OrdinalIgnoreCase) || rp.Name.StartsWith("DID", StringComparison.OrdinalIgnoreCase)) &&
+                    NormalizeHex4(rp.DefaultValueHex).Equals(didHex, StringComparison.OrdinalIgnoreCase));
+            }
+
+            return false;
+        }
+
+        private static void RecordParentRefExclusion(DiagnosticLayer layer, string? originLayerName, string? itemName, bool isDop = false)
+        {
+            if (string.IsNullOrWhiteSpace(itemName)) return;
+            var pref = layer.ParentRefs.FirstOrDefault(p =>
+                p.IsResolved && !string.IsNullOrWhiteSpace(originLayerName) && p.ResolvedLayerShortName.Equals(originLayerName, StringComparison.OrdinalIgnoreCase))
+                ?? layer.ParentRefs.FirstOrDefault(p => p.IsResolved);
+
+            if (pref == null) return;
+            var list = isDop ? pref.NotInheritedDops : pref.NotInheritedDiagComms;
+            if (!list.Contains(itemName, StringComparer.OrdinalIgnoreCase))
+                list.Add(itemName);
+        }
+
         public bool DeleteDid(DiagnosticDataIdentifier did)
         {
             if (did == null || _activeLayer == null) return false;
@@ -1034,25 +1117,18 @@ namespace Bluepuls_Authoring_Tool.ViewModels
             var deletedHex = did.DidHex;
             var assocName = did.AssociatedService;
 
-            if (did.IsInherited)
-            {
-                // Add exclusion to matching PARENT-REF so relinking respects deletion per ISO 22901-1 NOT-INHERITED-DIAG-COMMS
-                var pref = _activeLayer.ParentRefs.FirstOrDefault(p =>
-                    p.IsResolved && p.ResolvedLayerShortName.Equals(did.DefinedInLayer, StringComparison.OrdinalIgnoreCase))
-                    ?? _activeLayer.ParentRefs.FirstOrDefault(p => p.IsResolved);
+            var linkedServices = _activeLayer.Services
+                .Where(s => IsServiceLinkedToDid(s, assocName, deletedHex))
+                .ToList();
 
-                if (pref != null && !string.IsNullOrWhiteSpace(assocName) && !pref.NotInheritedDiagComms.Contains(assocName))
-                    pref.NotInheritedDiagComms.Add(assocName);
-            }
+            if (did.IsInherited)
+                RecordParentRefExclusion(_activeLayer, did.DefinedInLayer, assocName);
+
+            foreach (var svc in linkedServices.Where(s => s.IsInherited))
+                RecordParentRefExclusion(_activeLayer, svc.DefinedInLayer, svc.ShortName);
 
             _activeLayer.DataIdentifiers.Remove(did);
-
-            // Remove associated 0x22 / 0x2E services for this DID
-            _activeLayer.Services.RemoveAll(s =>
-                (!string.IsNullOrWhiteSpace(assocName) && s.ShortName.Equals(assocName, StringComparison.OrdinalIgnoreCase)) ||
-                ((s.ServiceIdHex == "0x22" || s.ServiceIdHex == "0x2E") &&
-                 s.RequestParameters.Any(rp => rp.Semantic.Contains("DATA-ID", StringComparison.OrdinalIgnoreCase) &&
-                                               NormalizeHex4(rp.DefaultValueHex).Equals(deletedHex, StringComparison.OrdinalIgnoreCase))));
+            _activeLayer.Services.RemoveAll(s => IsServiceLinkedToDid(s, assocName, deletedHex));
 
             RefreshAfterLayerMutation(_activeLayer);
             SelectedDid = LayerDids.FirstOrDefault();
@@ -1070,13 +1146,27 @@ namespace Bluepuls_Authoring_Tool.ViewModels
             DeleteDid(SelectedDid);
         }
 
-        private void SyncDidServicesOnLayer(DiagnosticLayer layer, DiagnosticDataIdentifier did, string? previousAssociatedService)
+        private void SyncDidServicesOnLayer(
+            DiagnosticLayer layer,
+            DiagnosticDataIdentifier did,
+            string? previousAssociatedService,
+            string? previousDidHex = null,
+            string? previousInheritedOrigin = null)
         {
-            // Remove stale services linked to previous name/hex if access mode changed or renamed
-            layer.Services.RemoveAll(s =>
-                !s.IsInherited &&
-                !string.IsNullOrWhiteSpace(previousAssociatedService) &&
-                s.ShortName.Equals(previousAssociatedService, StringComparison.OrdinalIgnoreCase));
+            var oldHexNorm = NormalizeHex4(previousDidHex ?? did.DidHex);
+            var staleServices = layer.Services
+                .Where(s => IsServiceLinkedToDid(s, previousAssociatedService, oldHexNorm) || IsServiceLinkedToDid(s, null, did.DidHex))
+                .ToList();
+
+            foreach (var stale in staleServices)
+            {
+                if (stale.IsInherited)
+                    RecordParentRefExclusion(layer, stale.DefinedInLayer, stale.ShortName);
+                layer.Services.Remove(stale);
+            }
+
+            if (!string.IsNullOrWhiteSpace(previousInheritedOrigin))
+                RecordParentRefExclusion(layer, previousInheritedOrigin, previousAssociatedService);
 
             var cleanName = SanitizeIdentifier(did.ShortName);
             bool needRead = did.Access.Contains("Read", StringComparison.OrdinalIgnoreCase);
@@ -1254,6 +1344,8 @@ namespace Bluepuls_Authoring_Tool.ViewModels
         {
             if (SelectedDop == null || _activeLayer == null) return;
             var dopId = SelectedDop.Id;
+            if (SelectedDop.IsInherited)
+                RecordParentRefExclusion(_activeLayer, SelectedDop.DefinedInLayer, SelectedDop.ShortName, isDop: true);
             _activeLayer.DataObjectProperties.Remove(SelectedDop);
 
             foreach (var did in _activeLayer.DataIdentifiers.Where(d => d.DopRef.Equals(dopId, StringComparison.OrdinalIgnoreCase)))
@@ -1770,7 +1862,8 @@ namespace Bluepuls_Authoring_Tool.ViewModels
             // Update only this layer's TreeNode label/children in place instead of rebuilding the whole package tree
             UpdateLayerTreeNodeInPlace(layer, existingNode);
 
-            // Rebind only the active layer's grid collections in batch (single Reset per collection)
+            // Force re-populate on this mutated layer and preserve selections
+            _lastPopulatedLayer = null;
             PopulateActiveLayerPanels(layer);
             RestoreGridSelections(prevService, prevDid, prevDop, prevDtc, prevComParam);
 
@@ -1795,8 +1888,11 @@ namespace Bluepuls_Authoring_Tool.ViewModels
         {
             _ecuNodeLookup.Clear();
             _layerNodeLookup.Clear();
+            _dopLookupByKey.Clear();
             _lastSelectedTreeNode = null;
             _pendingProgrammaticTarget = null;
+            _lastPopulatedLayer = null;
+            _isShowingGlobalIso = false;
 
             _allLayerServices.Clear();
             _allLayerDids.Clear();
@@ -2250,6 +2346,9 @@ namespace Bluepuls_Authoring_Tool.ViewModels
             if (ReferenceEquals(node, _pendingProgrammaticTarget))
                 _programmaticSelectHandledByUi = true;
 
+            if (ReferenceEquals(_selectedTreeNode, node) && !ReferenceEquals(node, _pendingProgrammaticTarget))
+                return;
+
             _lastSelectedTreeNode = node;
             SelectedTreeNode = node;
 
@@ -2261,7 +2360,7 @@ namespace Bluepuls_Authoring_Tool.ViewModels
 
             if (node.NodeType is "RootFolder" or "VehicleFolder" or "LogicalLinkNode" or "AblockNode" or "ParentLinkNode" or "PatternNode")
             {
-                if (_currentPackage != null)
+                if (_currentPackage != null && !_isShowingGlobalIso)
                     PopulateGlobalIsoCollections(_currentPackage, null);
                 ActiveWorkspaceTitle = $"ISO Architecture View: {node.Name}";
                 ActiveWorkspaceSubtitle = "ISO 22901-1 ODX-V Topology, Layer Inheritance (PARENT-REFS) & ISO 22901-2 PDX ABLOCKs";
@@ -2307,6 +2406,15 @@ namespace Bluepuls_Authoring_Tool.ViewModels
             ActiveWorkspaceTitle = $"{layer.LayerType}: {layer.ShortName}";
             var parentSummary = layer.ParentRefs.Count > 0 ? $" | Inherits From: {string.Join(", ", layer.ParentRefs.Select(p => p.DisplayTarget))}" : "";
             ActiveWorkspaceSubtitle = $"Container: {layer.ContainerShortName} | Source: {layer.SourceFileName}{parentSummary}";
+
+            if (ReferenceEquals(_lastPopulatedLayer, layer))
+            {
+                if (_currentPackage != null && _isShowingGlobalIso)
+                    PopulateGlobalIsoCollections(_currentPackage, layer);
+                return;
+            }
+
+            _lastPopulatedLayer = layer;
 
             _allLayerServices.Clear();
             _allLayerServices.AddRange(layer.Services);
@@ -2372,11 +2480,21 @@ namespace Bluepuls_Authoring_Tool.ViewModels
             if (AvailableDops.Count == pool.Count && AvailableDops.SequenceEqual(pool))
                 return;
 
+            _dopLookupByKey.Clear();
+            foreach (var d in pool)
+            {
+                if (!string.IsNullOrEmpty(d.Id) && !_dopLookupByKey.ContainsKey(d.Id))
+                    _dopLookupByKey[d.Id] = d;
+                if (!string.IsNullOrEmpty(d.ShortName) && !_dopLookupByKey.ContainsKey(d.ShortName))
+                    _dopLookupByKey[d.ShortName] = d;
+            }
+
             AvailableDops.ReplaceAll(pool);
         }
 
         private void PopulateGlobalIsoCollections(DiagnosticPackage package, DiagnosticLayer? focusLayer = null)
         {
+            _isShowingGlobalIso = focusLayer == null;
             var isoRows = new List<IsoConnectionRow>();
             var patternRows = new List<VariantPatternRow>();
             var linkRows = new List<LogicalLinkRow>();
@@ -2457,8 +2575,10 @@ namespace Bluepuls_Authoring_Tool.ViewModels
         {
             if (SelectedService == null)
             {
-                ServiceRequestParams.ReplaceAll(Array.Empty<DiagnosticParameter>());
-                ServiceResponseParams.ReplaceAll(Array.Empty<DiagnosticParameter>());
+                if (ServiceRequestParams.Count > 0)
+                    ServiceRequestParams.ReplaceAll(Array.Empty<DiagnosticParameter>());
+                if (ServiceResponseParams.Count > 0)
+                    ServiceResponseParams.ReplaceAll(Array.Empty<DiagnosticParameter>());
                 SelectedRequestParam = null;
                 SelectedResponseParam = null;
                 return;
@@ -2502,11 +2622,15 @@ namespace Bluepuls_Authoring_Tool.ViewModels
             EditDidOffset = did.Offset;
             EditDidDescription = did.Description;
 
-            var matchedDop = AvailableDops.FirstOrDefault(d =>
-                d.Id.Equals(did.DopRef, StringComparison.OrdinalIgnoreCase) ||
-                d.ShortName.Equals(did.DopRef, StringComparison.OrdinalIgnoreCase));
-            _editDidSelectedDop = matchedDop;
-            OnPropertyChanged(nameof(EditDidSelectedDop));
+            DataObjectProperty? matchedDop = null;
+            if (!string.IsNullOrEmpty(did.DopRef))
+                _dopLookupByKey.TryGetValue(did.DopRef, out matchedDop);
+
+            if (!ReferenceEquals(_editDidSelectedDop, matchedDop))
+            {
+                _editDidSelectedDop = matchedDop;
+                OnPropertyChanged(nameof(EditDidSelectedDop));
+            }
         }
 
         private void LoadDopIntoEditor(DataObjectProperty? dop)
@@ -2595,8 +2719,11 @@ namespace Bluepuls_Authoring_Tool.ViewModels
             _loadedPackages.Clear();
             _ecuNodeLookup.Clear();
             _layerNodeLookup.Clear();
+            _dopLookupByKey.Clear();
             _lastSelectedTreeNode = null;
             _pendingProgrammaticTarget = null;
+            _lastPopulatedLayer = null;
+            _isShowingGlobalIso = false;
             OdxProjects.ReplaceAll(Array.Empty<string>());
             EcuList.ReplaceAll(Array.Empty<string>());
             AvailableTargetLayers.ReplaceAll(Array.Empty<DiagnosticLayer>());

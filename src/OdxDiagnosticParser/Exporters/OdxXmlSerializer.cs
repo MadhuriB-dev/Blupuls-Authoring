@@ -243,6 +243,22 @@ public static class OdxXmlSerializer
                     pEl.Add(niEl);
                 }
 
+                if (pref.NotInheritedDops.Any())
+                {
+                    var niDopsEl = new XElement("NOT-INHERITED-DOPS");
+                    foreach (var excludedDop in pref.NotInheritedDops)
+                        niDopsEl.Add(new XElement("NOT-INHERITED-DOP", new XElement("DOP-BASE-SNREF", new XAttribute("SHORT-NAME", excludedDop))));
+                    pEl.Add(niDopsEl);
+                }
+
+                if (pref.NotInheritedTables.Any())
+                {
+                    var niTblsEl = new XElement("NOT-INHERITED-TABLES");
+                    foreach (var excludedTbl in pref.NotInheritedTables)
+                        niTblsEl.Add(new XElement("NOT-INHERITED-TABLE", new XElement("TABLE-SNREF", new XAttribute("SHORT-NAME", excludedTbl))));
+                    pEl.Add(niTblsEl);
+                }
+
                 parentRefsEl.Add(pEl);
             }
             layerEl.Add(parentRefsEl);

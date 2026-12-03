@@ -16,8 +16,16 @@ namespace Bluepuls_Authoring_Tool.Utilities
 
         public event EventHandler? CanExecuteChanged
         {
-            add => CommandManager.RequerySuggested += value;
-            remove => CommandManager.RequerySuggested -= value;
+            add
+            {
+                if (_canExecute != null)
+                    CommandManager.RequerySuggested += value;
+            }
+            remove
+            {
+                if (_canExecute != null)
+                    CommandManager.RequerySuggested -= value;
+            }
         }
 
         public bool CanExecute(object? parameter) => _canExecute == null || _canExecute(parameter);

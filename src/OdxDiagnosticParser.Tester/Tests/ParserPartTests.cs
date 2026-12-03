@@ -46,6 +46,7 @@ public static class ParserPartTests
         runner.RunTest("16. ISO 22901-2 ABLOCKs & Cross-File ODX-C/E/D/V Linking", TestIsoStandardPdxAndOdxCrossLinking);
         runner.RunTest("17. ISO 22901-1 Inheritance Exclusions, Patterns & Consistency", TestIsoInheritanceAndConsistencyValidation);
         runner.RunTest("18. ISO Authoring Round-Trip (DID/DOP/Service/DTC/ComParam) & RelinkPackage", TestIsoAuthoringRoundTripAndRelinking);
+        runner.RunTest("19. Modify Existing PDX (Create / Edit / Delete) & Save New Modified PDX", TestModifyExistingPdxCreateEditDeleteAndSaveNewPdx);
 
         runner.PrintSummary();
     }
@@ -833,6 +834,200 @@ public static class ParserPartTests
             OdxIsoLinker.RelinkPackage(reloaded);
             TestRunner.AssertFalse(reloadedEv.Services.Any(s => s.ShortName == "ReadExtraVersion"),
                 "RelinkPackage must remove inherited service after PARENT-REF is deleted.");
+        }
+        finally
+        {
+            TryDeleteDirectory(tempRoot);
+        }
+    }
+
+    private static void TestModifyExistingPdxCreateEditDeleteAndSaveNewPdx()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "OdxModifySavePdx_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempRoot);
+        var origPdx = Path.Combine(tempRoot, "Original_Powertrain.pdx");
+        var modifiedPdx = Path.Combine(tempRoot, "Modified_Powertrain.pdx");
+
+        try
+        {
+            SampleOdxGenerator.CreateSamplePdxFile(origPdx, "PowertrainECU");
+            var pkg = PdxExtractor.ExtractAndParse(origPdx, Path.Combine(tempRoot, "ext_orig"));
+
+            var ev = pkg.EcuVariants.FirstOrDefault();
+            TestRunner.AssertNotNull(ev, "Original PDX must contain at least one ECU Variant.");
+
+            // Record initial DIDs/DTCs/Services to verify edits & deletes cleanly
+            var didToEdit = ev.DataIdentifiers.FirstOrDefault(d => !d.IsInherited)
+                            ?? ev.DataIdentifiers.First();
+            var didToDelete = ev.DataIdentifiers.LastOrDefault(d => !ReferenceEquals(d, didToEdit));
+            TestRunner.AssertNotNull(didToDelete, "Original PDX must have a second DID to test deletion.");
+
+            var inheritedSvcToDelete = ev.Services.FirstOrDefault(s => s.IsInherited);
+            var inheritedDopToDelete = ev.DataObjectProperties.FirstOrDefault(d => d.IsInherited);
+
+            // 1. CREATE: DOP + DID + Service + DTC + ComParam
+            var newDop = new DataObjectProperty
+            {
+                Id = "DOP_ExhaustTemp",
+                ShortName = "DOP_ExhaustTemp",
+                Category = "LINEAR",
+                BaseDataType = "A_UINT32",
+                BitLength = 16,
+                PhysicalUnit = "degC",
+                Factor = 0.1,
+                Offset = -40,
+                DefinedInLayer = ev.ShortName
+            };
+            ev.DataObjectProperties.Add(newDop);
+
+            var createdDid = new DiagnosticDataIdentifier
+            {
+                DidHex = "0x2205",
+                DidDecimal = 0x2205,
+                ShortName = "ExhaustGasTemp",
+                DataCategory = "Current Data",
+                Access = "Read/Write",
+                Description = "Newly authored DID saved into modified PDX",
+                DefinedInLayer = ev.ShortName
+            };
+            createdDid.ApplyDop(newDop);
+            ev.DataIdentifiers.Add(createdDid);
+
+            ev.Services.Add(new DiagnosticService
+            {
+                Id = "SVC_CustomRoutineStart",
+                ShortName = "CustomRoutineStart",
+                ServiceIdHex = "0x31",
+                PositiveResponseSidHex = "0x71",
+                SubFunctionHex = "0x01",
+                DataCategory = "System Control",
+                Semantic = "ROUTINE",
+                DefinedInLayer = ev.ShortName,
+                DefinedInLayerType = "EcuVariant",
+                NegativeResponses = { "0x13", "0x22" }
+            });
+
+            ev.DiagnosticTroubleCodes.Add(new DiagnosticTroubleCode
+            {
+                Id = "DTC_203300",
+                TroubleCode = 0x203300,
+                TroubleCodeHex = "0x203300",
+                DisplayCode = "P203300",
+                Description = "Exhaust Gas Temp Circuit High",
+                Severity = "Warning",
+                FailureTypeByte = "00",
+                DefinedInLayer = ev.ShortName
+            });
+
+            ev.CommunicationParameters.Add(new CommunicationParameter
+            {
+                Name = "CP_P2Extended",
+                Value = "5000",
+                Unit = "ms",
+                Protocol = "UDS",
+                Description = "Extended timing override",
+                DefinedInLayer = ev.ShortName
+            });
+
+            // 2. EDIT: Mutate existing DID (promote if inherited, assign new DOP, rename) & existing DTC
+            string editedDidHex = didToEdit.DidHex;
+            didToEdit.IsInherited = false;
+            didToEdit.DefinedInLayer = ev.ShortName;
+            didToEdit.ShortName = "EditedExistingSignal";
+            didToEdit.LongName = "EditedExistingSignal";
+            didToEdit.Access = "Read/Write";
+            didToEdit.ApplyDop(newDop);
+
+            // Replace/update services linked to editedDidHex so edited Access/DOP persists cleanly
+            var oldEditedSvcName = didToEdit.AssociatedService;
+            ev.Services.RemoveAll(s => !s.IsInherited && s.ShortName.Equals(oldEditedSvcName, StringComparison.OrdinalIgnoreCase));
+
+            var dtcToEdit = ev.DiagnosticTroubleCodes.FirstOrDefault(d => !d.IsInherited && d.DisplayCode != "P203300");
+            string editedDtcCode = dtcToEdit?.DisplayCode ?? string.Empty;
+            if (dtcToEdit != null)
+                dtcToEdit.Description = "Modified Fault Description Verified";
+
+            // 3. DELETE: Delete own/inherited DID & inherited Service & inherited DOP via PARENT-REF exclusions
+            string deletedDidHex = didToDelete.DidHex;
+            string deletedDidAssocSvc = didToDelete.AssociatedService;
+            if (didToDelete.IsInherited)
+            {
+                var p = ev.ParentRefs.FirstOrDefault(r => r.IsResolved);
+                if (p != null && !string.IsNullOrEmpty(deletedDidAssocSvc))
+                    p.NotInheritedDiagComms.Add(deletedDidAssocSvc);
+            }
+            ev.DataIdentifiers.Remove(didToDelete);
+            ev.Services.RemoveAll(s =>
+                (!string.IsNullOrEmpty(deletedDidAssocSvc) && s.ShortName.Equals(deletedDidAssocSvc, StringComparison.OrdinalIgnoreCase)) ||
+                ((s.ServiceIdHex == "0x22" || s.ServiceIdHex == "0x2E") &&
+                 s.RequestParameters.Any(rp => rp.DefaultValueHex.Equals(deletedDidHex, StringComparison.OrdinalIgnoreCase))));
+
+            string deletedInhSvcName = inheritedSvcToDelete?.ShortName ?? string.Empty;
+            if (inheritedSvcToDelete != null)
+            {
+                var p = ev.ParentRefs.FirstOrDefault(r => r.IsResolved);
+                if (p != null && !p.NotInheritedDiagComms.Contains(deletedInhSvcName))
+                    p.NotInheritedDiagComms.Add(deletedInhSvcName);
+                ev.Services.Remove(inheritedSvcToDelete);
+            }
+
+            string deletedInhDopName = inheritedDopToDelete?.ShortName ?? string.Empty;
+            string deletedInhDopId = inheritedDopToDelete?.Id ?? string.Empty;
+            if (inheritedDopToDelete != null)
+            {
+                var p = ev.ParentRefs.FirstOrDefault(r => r.IsResolved);
+                if (p != null && !p.NotInheritedDops.Contains(deletedInhDopName))
+                    p.NotInheritedDops.Add(deletedInhDopName);
+                ev.DataObjectProperties.Remove(inheritedDopToDelete);
+            }
+
+            // 4. SAVE AS NEW MODIFIED PDX ARCHIVE
+            OdxXmlSerializer.ExportToPdx(pkg, modifiedPdx);
+            TestRunner.AssertTrue(File.Exists(modifiedPdx), "Modified PDX output archive must exist on disk.");
+
+            // 5. RELOAD MODIFIED PDX AND VERIFY EVERY CREATE / EDIT / DELETE PERSISTED
+            var reloaded = PdxExtractor.ExtractAndParse(modifiedPdx, Path.Combine(tempRoot, "ext_mod"));
+            var reloadedEv = reloaded.EcuVariants.FirstOrDefault(v => v.ShortName == ev.ShortName);
+            TestRunner.AssertNotNull(reloadedEv, "Reloaded modified PDX must contain the target ECU Variant.");
+
+            // Assert CREATED items
+            TestRunner.AssertTrue(reloadedEv.DataObjectProperties.Any(d => d.Id == "DOP_ExhaustTemp" && d.PhysicalUnit == "degC"),
+                "Created DOP_ExhaustTemp must persist in saved modified PDX.");
+            var reloadedCreatedDid = reloadedEv.DataIdentifiers.FirstOrDefault(d => d.DidHex == "0x2205");
+            TestRunner.AssertNotNull(reloadedCreatedDid, "Created DID 0x2205 must persist in saved modified PDX.");
+            TestRunner.AssertTrue(reloadedCreatedDid.DopRef == "DOP_ExhaustTemp" && reloadedCreatedDid.Unit == "degC" && reloadedCreatedDid.Access == "Read/Write",
+                "Created DID 0x2205 must preserve assigned DOP, unit, and Read/Write access.");
+            TestRunner.AssertTrue(reloadedEv.Services.Any(s => s.ShortName == "CustomRoutineStart" && s.ServiceIdHex == "0x31" && s.NegativeResponses.Contains("0x22")),
+                "Created Service CustomRoutineStart (0x31) must persist with NRCs.");
+            TestRunner.AssertTrue(reloadedEv.DiagnosticTroubleCodes.Any(t => t.DisplayCode == "P203300" && t.Description == "Exhaust Gas Temp Circuit High"),
+                "Created DTC P203300 must persist in saved modified PDX.");
+            TestRunner.AssertTrue(reloadedEv.CommunicationParameters.Any(c => c.Name == "CP_P2Extended" && c.Value == "5000"),
+                "Created ComParam CP_P2Extended must persist in saved modified PDX.");
+
+            // Assert EDITED items
+            var reloadedEditedDid = reloadedEv.DataIdentifiers.FirstOrDefault(d => d.DidHex == editedDidHex);
+            TestRunner.AssertNotNull(reloadedEditedDid, $"Edited DID {editedDidHex} must still exist after saving modified PDX.");
+            TestRunner.AssertTrue(reloadedEditedDid.ShortName == "EditedExistingSignal" && reloadedEditedDid.DopRef == "DOP_ExhaustTemp" && reloadedEditedDid.Access == "Read/Write",
+                "Edited DID must preserve renamed ShortName, DOP_ExhaustTemp assignment, and Read/Write access.");
+            if (!string.IsNullOrEmpty(editedDtcCode))
+            {
+                TestRunner.AssertTrue(reloadedEv.DiagnosticTroubleCodes.Any(t => t.DisplayCode == editedDtcCode && t.Description == "Modified Fault Description Verified"),
+                    "Edited DTC description must persist in saved modified PDX.");
+            }
+
+            // Assert DELETED items (Own + Inherited exclusions)
+            TestRunner.AssertFalse(reloadedEv.DataIdentifiers.Any(d => d.DidHex.Equals(deletedDidHex, StringComparison.OrdinalIgnoreCase)),
+                $"Deleted DID {deletedDidHex} must NOT reappear after reloading modified PDX.");
+            if (!string.IsNullOrEmpty(deletedInhSvcName) && deletedInhSvcName != deletedDidAssocSvc)
+            {
+                TestRunner.AssertFalse(reloadedEv.Services.Any(s => s.ShortName.Equals(deletedInhSvcName, StringComparison.OrdinalIgnoreCase)),
+                    $"Excluded inherited service '{deletedInhSvcName}' must remain excluded in modified PDX.");
+            }
+            if (!string.IsNullOrEmpty(deletedInhDopId))
+            {
+                TestRunner.AssertFalse(reloadedEv.DataObjectProperties.Any(d => d.Id.Equals(deletedInhDopId, StringComparison.OrdinalIgnoreCase)),
+                    $"Excluded inherited DOP '{deletedInhDopName}' must remain excluded in modified PDX.");
+            }
         }
         finally
         {

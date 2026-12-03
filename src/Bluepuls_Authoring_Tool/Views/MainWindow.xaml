@@ -7,7 +7,8 @@
         xmlns:views="clr-namespace:Bluepuls_Authoring_Tool.Views"
         mc:Ignorable="d"
         Title="Softing Diagnostic Tool Set - [Bluepuls Authoring Tool | ISO 22901-1/2 Interactive Editor]"
-        Height="920" Width="1500"
+        Height="680" Width="1200"
+        MinHeight="500" MinWidth="820"
         WindowStartupLocation="CenterScreen">
 
     <Window.DataContext>
@@ -29,7 +30,7 @@
             <Setter Property="BorderThickness" Value="0,0,1,1"/>
         </Style>
 
-        <!-- Global DataGrid Virtualization & Container Recycling -->
+        <!-- Global DataGrid Virtualization, Container Recycling & Selector Isolation -->
         <Style TargetType="DataGrid">
             <Setter Property="EnableRowVirtualization" Value="True"/>
             <Setter Property="EnableColumnVirtualization" Value="True"/>
@@ -37,12 +38,60 @@
             <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
             <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
             <Setter Property="ScrollViewer.IsDeferredScrollingEnabled" Value="True"/>
+            <Setter Property="IsSynchronizedWithCurrentItem" Value="False"/>
         </Style>
 
-        <!-- Single-click activation for virtualized TextBlock/ComboBox DataGridTemplateColumn cells -->
+        <!-- Virtualize all ComboBox dropdowns & prevent cross-control CurrentItem synchronization -->
+        <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+            <Setter Property="IsSynchronizedWithCurrentItem" Value="False"/>
+            <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
+            <Setter Property="ItemsPanel">
+                <Setter.Value>
+                    <ItemsPanelTemplate>
+                        <VirtualizingStackPanel VirtualizingPanel.IsVirtualizing="True"
+                                                VirtualizingPanel.VirtualizationMode="Standard"/>
+                    </ItemsPanelTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Cache visited TabItem visual trees so tab switches do not rebuild DataGrids -->
+        <Style TargetType="views:PersistentTabControl" BasedOn="{StaticResource {x:Type TabControl}}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabControl">
+                        <Grid KeyboardNavigation.TabNavigation="Local">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <TabPanel x:Name="HeaderPanel"
+                                      Grid.Row="0"
+                                      Panel.ZIndex="1"
+                                      IsItemsHost="True"
+                                      KeyboardNavigation.TabIndex="1"
+                                      Margin="2,2,2,0"
+                                      Background="Transparent"/>
+                            <Border x:Name="ContentPanel"
+                                    Grid.Row="1"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    Background="{TemplateBinding Background}"
+                                    KeyboardNavigation.TabNavigation="Local"
+                                    KeyboardNavigation.DirectionalNavigation="Contained"
+                                    KeyboardNavigation.TabIndex="2">
+                                <Grid x:Name="PART_ItemsHolder" Margin="{TemplateBinding Padding}"/>
+                            </Border>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Single-click activation after row selection without MouseDown capture deadlock -->
         <Style x:Key="FastComboCellStyle" TargetType="DataGridCell">
             <Setter Property="Padding" Value="4,0"/>
-            <EventSetter Event="PreviewMouseLeftButtonDown" Handler="EditableComboCell_PreviewMouseLeftButtonDown"/>
+            <EventSetter Event="MouseLeftButtonUp" Handler="EditableComboCell_MouseLeftButtonUp"/>
         </Style>
 
         <!-- Lightweight single-Path TreeView Icon Style (replaces 18 stacked Shapes per row) -->
@@ -250,29 +299,29 @@
         <!-- Toolbar Tray -->
         <Border DockPanel.Dock="Top" Background="#ECE9D8" BorderBrush="#999999" BorderThickness="0,1,0,1" Padding="3,2"
                 IsEnabled="{Binding IsNotBusy}">
-            <StackPanel Orientation="Horizontal">
-                <Button Height="24" Padding="7,0" Margin="1" ToolTip="Create a new editable ISO 22901 diagnostic workspace" Command="{Binding NewProjectCommand}">
+            <WrapPanel Orientation="Horizontal">
+                <Button Height="24" Padding="6,0" Margin="1" ToolTip="Create a new editable ISO 22901 diagnostic workspace" Command="{Binding NewProjectCommand}">
                     <StackPanel Orientation="Horizontal">
                         <Path Data="M3,2 L10,2 L13,5 L13,15 L3,15 Z" Fill="White" Stroke="#1B365D" StrokeThickness="1.2" VerticalAlignment="Center" Margin="0,0,4,0"/>
                         <TextBlock Text="New Project" FontFamily="Tahoma" FontSize="11" FontWeight="Bold" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
 
-                <Button Height="24" Padding="7,0" Margin="1" ToolTip="Load / Parse ISO 22901-2 PDX Diagnostic Package" Command="{Binding LoadPdxCommand}">
+                <Button Height="24" Padding="6,0" Margin="1" ToolTip="Load / Parse ISO 22901-2 PDX Diagnostic Package" Command="{Binding LoadPdxCommand}">
                     <StackPanel Orientation="Horizontal">
                         <Path Data="M2,4 L8,4 L10,6 L18,6 L18,16 L2,16 Z" Fill="#007ACC" Stroke="#005A9E" StrokeThickness="1" VerticalAlignment="Center" Margin="0,0,4,0"/>
                         <TextBlock Text="Load PDX" FontFamily="Tahoma" FontSize="11" FontWeight="Bold" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
 
-                <Button Height="24" Padding="7,0" Margin="1" ToolTip="Import ODX-D / ODX-C / ODX-V / XML File" Command="{Binding ImportCommand}">
+                <Button Height="24" Padding="6,0" Margin="1" ToolTip="Import ODX-D / ODX-C / ODX-V / XML File" Command="{Binding ImportCommand}">
                     <StackPanel Orientation="Horizontal">
                         <Path Data="M7,1 L7,10 M4,7 L7,10 L10,7 M2,13 L12,13" Stroke="#0066CC" StrokeThickness="1.6" VerticalAlignment="Center" Margin="0,0,4,0"/>
                         <TextBlock Text="Import ODX" FontFamily="Tahoma" FontSize="11" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
 
-                <Button Height="24" Padding="7,0" Margin="1" ToolTip="Save / Export edited package to .pdx, .odx-d, .xlsx, or .csv" Command="{Binding ExportCommand}">
+                <Button Height="24" Padding="6,0" Margin="1" ToolTip="Save / Export edited package to .pdx, .odx-d, .xlsx, or .csv" Command="{Binding ExportCommand}">
                     <StackPanel Orientation="Horizontal">
                         <Path Data="M7,10 L7,1 M4,4 L7,1 L10,4 M2,13 L12,13" Stroke="#008A3E" StrokeThickness="1.6" VerticalAlignment="Center" Margin="0,0,4,0"/>
                         <TextBlock Text="Save / Export" FontFamily="Tahoma" FontSize="11" FontWeight="Bold" VerticalAlignment="Center"/>
@@ -281,28 +330,28 @@
 
                 <Separator Style="{StaticResource {x:Static ToolBar.SeparatorStyleKey}}" Margin="4,2"/>
 
-                <Button Height="24" Padding="7,0" Margin="1" ToolTip="Run ISO 22901 Cross-Reference &amp; Inheritance Check" Command="{Binding ConsistencyCheckCommand}">
+                <Button Height="24" Padding="6,0" Margin="1" ToolTip="Run ISO 22901 Cross-Reference &amp; Inheritance Check" Command="{Binding ConsistencyCheckCommand}">
                     <StackPanel Orientation="Horizontal">
                         <Path Data="M3,9 L7,13 L15,3" Stroke="#28A745" StrokeThickness="2.2" VerticalAlignment="Center" Margin="0,0,4,0"/>
                         <TextBlock Text="ISO Check" FontFamily="Tahoma" FontSize="11" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
 
-                <Button Height="24" Padding="7,0" Margin="1" ToolTip="Close Loaded Package &amp; Clear Workspace" Command="{Binding ClearWorkspaceCommand}">
+                <Button Height="24" Padding="6,0" Margin="1" ToolTip="Close Loaded Package &amp; Clear Workspace" Command="{Binding ClearWorkspaceCommand}">
                     <StackPanel Orientation="Horizontal">
                         <Path Data="M3,3 L11,11 M11,3 L3,11" Stroke="#C0392B" StrokeThickness="1.8" VerticalAlignment="Center" Margin="0,0,4,0"/>
                         <TextBlock Text="Clear" FontFamily="Tahoma" FontSize="11" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
 
-                <Separator Style="{StaticResource {x:Static ToolBar.SeparatorStyleKey}}" Margin="6,2"/>
+                <Separator Style="{StaticResource {x:Static ToolBar.SeparatorStyleKey}}" Margin="5,2"/>
 
                 <TextBlock Text=" PDX / ODX: " VerticalAlignment="Center" FontFamily="Tahoma" FontSize="11" FontWeight="Bold"/>
-                <ComboBox ItemsSource="{Binding OdxProjects}" SelectedItem="{Binding SelectedOdxProject, Mode=TwoWay}" Width="185" Height="22" FontFamily="Tahoma" FontSize="11"/>
+                <ComboBox ItemsSource="{Binding OdxProjects}" SelectedItem="{Binding SelectedOdxProject, Mode=TwoWay}" Width="145" Height="22" Margin="0,1" FontFamily="Tahoma" FontSize="11"/>
 
-                <TextBlock Text=" Active Layer / Variant: " VerticalAlignment="Center" FontFamily="Tahoma" FontSize="11" FontWeight="Bold" Margin="6,0,0,0"/>
-                <ComboBox ItemsSource="{Binding EcuList}" SelectedItem="{Binding SelectedEcu, Mode=TwoWay}" Width="210" Height="22" FontFamily="Tahoma" FontSize="11"/>
-            </StackPanel>
+                <TextBlock Text=" Active Layer: " VerticalAlignment="Center" FontFamily="Tahoma" FontSize="11" FontWeight="Bold" Margin="6,0,0,0"/>
+                <ComboBox ItemsSource="{Binding EcuList}" SelectedItem="{Binding SelectedEcu, Mode=TwoWay}" Width="165" Height="22" Margin="0,1" FontFamily="Tahoma" FontSize="11"/>
+            </WrapPanel>
         </Border>
 
         <!-- Non-blocking Background Progress Indicator Banner -->
@@ -317,16 +366,16 @@
         <!-- Live Authoring Status Bar -->
         <StatusBar DockPanel.Dock="Bottom" Background="#E2E7ED" BorderBrush="#999999" BorderThickness="0,1,0,0" FontFamily="Tahoma" FontSize="11">
             <StatusBarItem>
-                <TextBlock Text="{Binding StatusMessage}" FontWeight="SemiBold" Foreground="#1B365D"/>
+                <TextBlock Text="{Binding StatusMessage}" FontWeight="SemiBold" Foreground="#1B365D" TextTrimming="CharacterEllipsis"/>
             </StatusBarItem>
         </StatusBar>
 
         <!-- Main Workspace Area -->
         <Grid Margin="2" IsEnabled="{Binding IsNotBusy}">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="380" MinWidth="260"/>
+                <ColumnDefinition Width="300" MinWidth="200"/>
                 <ColumnDefinition Width="5"/>
-                <ColumnDefinition Width="*" MinWidth="540"/>
+                <ColumnDefinition Width="*" MinWidth="460"/>
             </Grid.ColumnDefinitions>
 
             <!-- LEFT PANEL: ISO 22901 Diagnostic Layer Containers (DLC) Virtualized TreeView -->
@@ -340,7 +389,7 @@
                         <TreeView ItemsSource="{Binding DiagnosticTreeNodes}"
                                   SelectedItemChanged="TreeView_SelectedItemChanged"
                                   VirtualizingStackPanel.IsVirtualizing="True"
-                                  VirtualizingStackPanel.VirtualizationMode="Recycling"
+                                  VirtualizingStackPanel.VirtualizationMode="Standard"
                                   ScrollViewer.IsDeferredScrollingEnabled="True"
                                   BorderThickness="0" Padding="3" FontFamily="Tahoma" FontSize="11">
                             <TreeView.ItemContainerStyle>
@@ -392,26 +441,26 @@
                                 <TextBlock Text="{Binding ActiveWorkspaceSubtitle}" Foreground="#A9CCE3" FontFamily="Tahoma" FontSize="10" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
 
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Border Background="#0E6655" CornerRadius="3" Padding="6,2" Margin="2,0">
+                            <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                <Border Background="#0E6655" CornerRadius="3" Padding="6,2" Margin="2,1">
                                     <TextBlock Text="{Binding CurrentDataServicesCount, StringFormat='Current Data: {0}'}" Foreground="White" FontSize="10" FontWeight="Bold"/>
                                 </Border>
-                                <Border Background="#B7950B" CornerRadius="3" Padding="6,2" Margin="2,0">
+                                <Border Background="#B7950B" CornerRadius="3" Padding="6,2" Margin="2,1">
                                     <TextBlock Text="{Binding StoredDataServicesCount, StringFormat='Stored Data: {0}'}" Foreground="White" FontSize="10" FontWeight="Bold"/>
                                 </Border>
-                                <Border Background="#1F618D" CornerRadius="3" Padding="6,2" Margin="2,0">
+                                <Border Background="#1F618D" CornerRadius="3" Padding="6,2" Margin="2,1">
                                     <TextBlock Text="{Binding InheritedServicesCount, StringFormat='Inherited (ISO): {0}'}" Foreground="White" FontSize="10" FontWeight="Bold"/>
                                 </Border>
-                                <Border Background="#2C3E50" CornerRadius="3" Padding="6,2" Margin="2,0">
+                                <Border Background="#2C3E50" CornerRadius="3" Padding="6,2" Margin="2,1">
                                     <TextBlock Text="{Binding TotalServicesCount, StringFormat='Total Services: {0}'}" Foreground="White" FontSize="10" FontWeight="Bold"/>
                                 </Border>
-                            </StackPanel>
+                            </WrapPanel>
                         </Grid>
                     </Border>
 
-                    <!-- Workspace Tabs -->
-                    <TabControl SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}"
-                                BorderThickness="0,1,0,0" BorderBrush="#999999" FontFamily="Tahoma" FontSize="11">
+                    <!-- Workspace Tabs (Cached visual trees eliminate tab-switch rebuild freezes) -->
+                    <views:PersistentTabControl SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}"
+                                                BorderThickness="0,1,0,0" BorderBrush="#999999" Background="White" FontFamily="Tahoma" FontSize="11">
 
                         <!-- TAB 1: DIAGNOSTIC SERVICES (ODX-D) - EDITABLE -->
                         <TabItem Header="Diagnostic Services (ODX-D)">
@@ -508,10 +557,10 @@
                                     </WrapPanel>
                                 </Border>
 
-                                <!-- Bottom DID Editor Form -->
-                                <Border DockPanel.Dock="Bottom" Background="#F8FAFC" BorderBrush="#BFC9CA" BorderThickness="0,1,0,0" Padding="10,8">
+                                <!-- Bottom DID Editor Form (Responsive * Columns for Laptop Screens) -->
+                                <Border DockPanel.Dock="Bottom" Background="#F8FAFC" BorderBrush="#BFC9CA" BorderThickness="0,1,0,0" Padding="8,6">
                                     <StackPanel>
-                                        <Grid Margin="0,0,0,6">
+                                        <Grid Margin="0,0,0,4">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*"/>
                                                 <ColumnDefinition Width="Auto"/>
@@ -522,55 +571,58 @@
 
                                         <Grid>
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="90"/>
-                                                <ColumnDefinition Width="110"/>
-                                                <ColumnDefinition Width="85"/>
-                                                <ColumnDefinition Width="185"/>
-                                                <ColumnDefinition Width="80"/>
-                                                <ColumnDefinition Width="115"/>
-                                                <ColumnDefinition Width="70"/>
-                                                <ColumnDefinition Width="115"/>
-                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="1*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="1.6*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="1*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="1*"/>
                                             </Grid.ColumnDefinitions>
                                             <Grid.RowDefinitions>
-                                                <RowDefinition Height="28"/>
-                                                <RowDefinition Height="28"/>
+                                                <RowDefinition Height="26"/>
+                                                <RowDefinition Height="26"/>
+                                                <RowDefinition Height="26"/>
                                             </Grid.RowDefinitions>
 
-                                            <TextBlock Grid.Row="0" Grid.Column="0" Text="DID (Hex):" VerticalAlignment="Center" FontWeight="Bold"/>
-                                            <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding EditDidHex, UpdateSourceTrigger=PropertyChanged}" Margin="2,3" VerticalContentAlignment="Center" FontFamily="Consolas"/>
+                                            <TextBlock Grid.Row="0" Grid.Column="0" Text="DID (Hex):" VerticalAlignment="Center" FontWeight="Bold" Margin="0,0,4,0"/>
+                                            <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding EditDidHex, UpdateSourceTrigger=PropertyChanged}" Margin="2,2" VerticalContentAlignment="Center" FontFamily="Consolas"/>
 
-                                            <TextBlock Grid.Row="0" Grid.Column="2" Text="DID Name:" VerticalAlignment="Center" FontWeight="Bold" Margin="8,0,0,0"/>
-                                            <TextBox Grid.Row="0" Grid.Column="3" Text="{Binding EditDidName, UpdateSourceTrigger=PropertyChanged}" Margin="2,3" VerticalContentAlignment="Center"/>
+                                            <TextBlock Grid.Row="0" Grid.Column="2" Text="DID Name:" VerticalAlignment="Center" FontWeight="Bold" Margin="8,0,4,0"/>
+                                            <TextBox Grid.Row="0" Grid.Column="3" Text="{Binding EditDidName, UpdateSourceTrigger=PropertyChanged}" Margin="2,2" VerticalContentAlignment="Center"/>
 
-                                            <TextBlock Grid.Row="0" Grid.Column="4" Text="Category:" VerticalAlignment="Center" FontWeight="Bold" Margin="8,0,0,0"/>
-                                            <ComboBox Grid.Row="0" Grid.Column="5" ItemsSource="{Binding DataCategoryOptions}" SelectedItem="{Binding EditDidCategory, Mode=TwoWay}" Margin="2,3"/>
+                                            <TextBlock Grid.Row="0" Grid.Column="4" Text="Category:" VerticalAlignment="Center" FontWeight="Bold" Margin="8,0,4,0"/>
+                                            <ComboBox Grid.Row="0" Grid.Column="5" ItemsSource="{Binding DataCategoryOptions}" SelectedItem="{Binding EditDidCategory, Mode=TwoWay}" Margin="2,2"/>
 
-                                            <TextBlock Grid.Row="0" Grid.Column="6" Text="Access:" VerticalAlignment="Center" FontWeight="Bold" Margin="8,0,0,0"/>
-                                            <ComboBox Grid.Row="0" Grid.Column="7" ItemsSource="{Binding DidAccessOptions}" SelectedItem="{Binding EditDidAccess, Mode=TwoWay}" Margin="2,3"/>
+                                            <TextBlock Grid.Row="0" Grid.Column="6" Text="Access:" VerticalAlignment="Center" FontWeight="Bold" Margin="8,0,4,0"/>
+                                            <ComboBox Grid.Row="0" Grid.Column="7" ItemsSource="{Binding DidAccessOptions}" SelectedItem="{Binding EditDidAccess, Mode=TwoWay}" Margin="2,2"/>
 
-                                            <StackPanel Grid.Row="0" Grid.Column="8" Orientation="Horizontal" Margin="8,2">
-                                                <TextBlock Text="Bytes:" VerticalAlignment="Center" FontWeight="Bold" Margin="0,0,4,0"/>
-                                                <TextBox Text="{Binding EditDidByteLength, UpdateSourceTrigger=LostFocus}" Width="45" VerticalContentAlignment="Center" Margin="0,0,8,0"/>
-                                                <TextBlock Text="Unit:" VerticalAlignment="Center" FontWeight="Bold" Margin="0,0,4,0"/>
-                                                <TextBox Text="{Binding EditDidUnit, UpdateSourceTrigger=PropertyChanged}" Width="65" VerticalContentAlignment="Center"/>
-                                            </StackPanel>
+                                            <TextBlock Grid.Row="1" Grid.Column="0" Text="Assign DOP:" VerticalAlignment="Center" FontWeight="Bold" Margin="0,0,4,0"/>
+                                            <ComboBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" ItemsSource="{Binding AvailableDops}" SelectedItem="{Binding EditDidSelectedDop, Mode=TwoWay}" DisplayMemberPath="DisplayLabel" Margin="2,2"/>
 
-                                            <TextBlock Grid.Row="1" Grid.Column="0" Text="Assign DOP:" VerticalAlignment="Center" FontWeight="Bold"/>
-                                            <ComboBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" ItemsSource="{Binding AvailableDops}" SelectedItem="{Binding EditDidSelectedDop, Mode=TwoWay}" DisplayMemberPath="DisplayLabel" Margin="2,3"/>
+                                            <TextBlock Grid.Row="1" Grid.Column="4" Text="Data Type:" VerticalAlignment="Center" FontWeight="Bold" Margin="8,0,4,0"/>
+                                            <ComboBox Grid.Row="1" Grid.Column="5" ItemsSource="{Binding BaseDataTypeOptions}" SelectedItem="{Binding EditDidDataType, Mode=TwoWay}" IsEditable="True" Margin="2,2"/>
 
-                                            <TextBlock Grid.Row="1" Grid.Column="4" Text="Data Type:" VerticalAlignment="Center" FontWeight="Bold" Margin="8,0,0,0"/>
-                                            <ComboBox Grid.Row="1" Grid.Column="5" ItemsSource="{Binding BaseDataTypeOptions}" SelectedItem="{Binding EditDidDataType, Mode=TwoWay}" IsEditable="True" Margin="2,3"/>
+                                            <TextBlock Grid.Row="1" Grid.Column="6" Text="Bytes:" VerticalAlignment="Center" FontWeight="Bold" Margin="8,0,4,0"/>
+                                            <TextBox Grid.Row="1" Grid.Column="7" Text="{Binding EditDidByteLength, UpdateSourceTrigger=LostFocus}" Margin="2,2" VerticalContentAlignment="Center"/>
 
-                                            <TextBlock Grid.Row="1" Grid.Column="6" Text="Factor:" VerticalAlignment="Center" FontWeight="Bold" Margin="8,0,0,0"/>
-                                            <TextBox Grid.Row="1" Grid.Column="7" Text="{Binding EditDidScalingFactor, UpdateSourceTrigger=LostFocus}" Margin="2,3" VerticalContentAlignment="Center"/>
+                                            <TextBlock Grid.Row="2" Grid.Column="0" Text="Phys Unit:" VerticalAlignment="Center" FontWeight="Bold" Margin="0,0,4,0"/>
+                                            <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding EditDidUnit, UpdateSourceTrigger=PropertyChanged}" Margin="2,2" VerticalContentAlignment="Center"/>
 
-                                            <StackPanel Grid.Row="1" Grid.Column="8" Orientation="Horizontal" Margin="8,2">
-                                                <TextBlock Text="Offset:" VerticalAlignment="Center" FontWeight="Bold" Margin="0,0,4,0"/>
-                                                <TextBox Text="{Binding EditDidOffset, UpdateSourceTrigger=LostFocus}" Width="55" VerticalContentAlignment="Center" Margin="0,0,8,0"/>
-                                                <TextBlock Text="Desc:" VerticalAlignment="Center" FontWeight="Bold" Margin="0,0,4,0"/>
-                                                <TextBox Text="{Binding EditDidDescription, UpdateSourceTrigger=PropertyChanged}" Width="140" VerticalContentAlignment="Center"/>
-                                            </StackPanel>
+                                            <TextBlock Grid.Row="2" Grid.Column="2" Text="Factor / Offset:" VerticalAlignment="Center" FontWeight="Bold" Margin="8,0,4,0"/>
+                                            <Grid Grid.Row="2" Grid.Column="3" Margin="2,2">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="6"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox Grid.Column="0" Text="{Binding EditDidScalingFactor, UpdateSourceTrigger=LostFocus}" VerticalContentAlignment="Center" ToolTip="Scaling Factor"/>
+                                                <TextBox Grid.Column="2" Text="{Binding EditDidOffset, UpdateSourceTrigger=LostFocus}" VerticalContentAlignment="Center" ToolTip="Offset"/>
+                                            </Grid>
+
+                                            <TextBlock Grid.Row="2" Grid.Column="4" Text="Desc:" VerticalAlignment="Center" FontWeight="Bold" Margin="8,0,4,0"/>
+                                            <TextBox Grid.Row="2" Grid.Column="5" Grid.ColumnSpan="3" Text="{Binding EditDidDescription, UpdateSourceTrigger=PropertyChanged}" Margin="2,2" VerticalContentAlignment="Center"/>
                                         </Grid>
                                     </StackPanel>
                                 </Border>
@@ -659,47 +711,47 @@
                                     </WrapPanel>
                                 </Border>
 
-                                <!-- Bottom DOP Editor Card -->
-                                <Border DockPanel.Dock="Bottom" Background="#F8FAFC" BorderBrush="#BFC9CA" BorderThickness="0,1,0,0" Padding="10,8">
+                                <!-- Bottom DOP Editor Card (Responsive * Columns) -->
+                                <Border DockPanel.Dock="Bottom" Background="#F8FAFC" BorderBrush="#BFC9CA" BorderThickness="0,1,0,0" Padding="8,6">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="75"/>
-                                            <ColumnDefinition Width="150"/>
-                                            <ColumnDefinition Width="85"/>
-                                            <ColumnDefinition Width="155"/>
-                                            <ColumnDefinition Width="80"/>
-                                            <ColumnDefinition Width="110"/>
-                                            <ColumnDefinition Width="85"/>
-                                            <ColumnDefinition Width="125"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="1.2*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="1.2*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="1*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="1*"/>
                                         </Grid.ColumnDefinitions>
                                         <Grid.RowDefinitions>
-                                            <RowDefinition Height="28"/>
-                                            <RowDefinition Height="28"/>
+                                            <RowDefinition Height="26"/>
+                                            <RowDefinition Height="26"/>
                                         </Grid.RowDefinitions>
 
-                                        <TextBlock Grid.Row="0" Grid.Column="0" Text="DOP ID:" VerticalAlignment="Center" FontWeight="Bold"/>
-                                        <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding EditDopId, UpdateSourceTrigger=PropertyChanged}" Margin="2,3" VerticalContentAlignment="Center"/>
+                                        <TextBlock Grid.Row="0" Grid.Column="0" Text="DOP ID:" VerticalAlignment="Center" FontWeight="Bold" Margin="0,0,4,0"/>
+                                        <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding EditDopId, UpdateSourceTrigger=PropertyChanged}" Margin="2,2" VerticalContentAlignment="Center"/>
 
-                                        <TextBlock Grid.Row="0" Grid.Column="2" Text="Short Name:" VerticalAlignment="Center" FontWeight="Bold" Margin="8,0,0,0"/>
-                                        <TextBox Grid.Row="0" Grid.Column="3" Text="{Binding EditDopShortName, UpdateSourceTrigger=PropertyChanged}" Margin="2,3" VerticalContentAlignment="Center"/>
+                                        <TextBlock Grid.Row="0" Grid.Column="2" Text="Short Name:" VerticalAlignment="Center" FontWeight="Bold" Margin="8,0,4,0"/>
+                                        <TextBox Grid.Row="0" Grid.Column="3" Text="{Binding EditDopShortName, UpdateSourceTrigger=PropertyChanged}" Margin="2,2" VerticalContentAlignment="Center"/>
 
-                                        <TextBlock Grid.Row="0" Grid.Column="4" Text="Category:" VerticalAlignment="Center" FontWeight="Bold" Margin="8,0,0,0"/>
-                                        <ComboBox Grid.Row="0" Grid.Column="5" ItemsSource="{Binding DopCategoryOptions}" SelectedItem="{Binding EditDopCategory, Mode=TwoWay}" Margin="2,3"/>
+                                        <TextBlock Grid.Row="0" Grid.Column="4" Text="Category:" VerticalAlignment="Center" FontWeight="Bold" Margin="8,0,4,0"/>
+                                        <ComboBox Grid.Row="0" Grid.Column="5" ItemsSource="{Binding DopCategoryOptions}" SelectedItem="{Binding EditDopCategory, Mode=TwoWay}" Margin="2,2"/>
 
-                                        <TextBlock Grid.Row="0" Grid.Column="6" Text="Base Type:" VerticalAlignment="Center" FontWeight="Bold" Margin="8,0,0,0"/>
-                                        <ComboBox Grid.Row="0" Grid.Column="7" ItemsSource="{Binding BaseDataTypeOptions}" SelectedItem="{Binding EditDopBaseDataType, Mode=TwoWay}" Margin="2,3"/>
+                                        <TextBlock Grid.Row="0" Grid.Column="6" Text="Base Type:" VerticalAlignment="Center" FontWeight="Bold" Margin="8,0,4,0"/>
+                                        <ComboBox Grid.Row="0" Grid.Column="7" ItemsSource="{Binding BaseDataTypeOptions}" SelectedItem="{Binding EditDopBaseDataType, Mode=TwoWay}" Margin="2,2"/>
 
-                                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Bit Length:" VerticalAlignment="Center" FontWeight="Bold"/>
-                                        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding EditDopBitLength, UpdateSourceTrigger=LostFocus}" Margin="2,3" VerticalContentAlignment="Center"/>
+                                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Bit Length:" VerticalAlignment="Center" FontWeight="Bold" Margin="0,0,4,0"/>
+                                        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding EditDopBitLength, UpdateSourceTrigger=LostFocus}" Margin="2,2" VerticalContentAlignment="Center"/>
 
-                                        <TextBlock Grid.Row="1" Grid.Column="2" Text="Phys Unit:" VerticalAlignment="Center" FontWeight="Bold" Margin="8,0,0,0"/>
-                                        <TextBox Grid.Row="1" Grid.Column="3" Text="{Binding EditDopPhysicalUnit, UpdateSourceTrigger=PropertyChanged}" Margin="2,3" VerticalContentAlignment="Center"/>
+                                        <TextBlock Grid.Row="1" Grid.Column="2" Text="Phys Unit:" VerticalAlignment="Center" FontWeight="Bold" Margin="8,0,4,0"/>
+                                        <TextBox Grid.Row="1" Grid.Column="3" Text="{Binding EditDopPhysicalUnit, UpdateSourceTrigger=PropertyChanged}" Margin="2,2" VerticalContentAlignment="Center"/>
 
-                                        <TextBlock Grid.Row="1" Grid.Column="4" Text="Factor:" VerticalAlignment="Center" FontWeight="Bold" Margin="8,0,0,0"/>
-                                        <TextBox Grid.Row="1" Grid.Column="5" Text="{Binding EditDopFactor, UpdateSourceTrigger=LostFocus}" Margin="2,3" VerticalContentAlignment="Center"/>
+                                        <TextBlock Grid.Row="1" Grid.Column="4" Text="Factor:" VerticalAlignment="Center" FontWeight="Bold" Margin="8,0,4,0"/>
+                                        <TextBox Grid.Row="1" Grid.Column="5" Text="{Binding EditDopFactor, UpdateSourceTrigger=LostFocus}" Margin="2,2" VerticalContentAlignment="Center"/>
 
-                                        <TextBlock Grid.Row="1" Grid.Column="6" Text="Offset:" VerticalAlignment="Center" FontWeight="Bold" Margin="8,0,0,0"/>
-                                        <TextBox Grid.Row="1" Grid.Column="7" Text="{Binding EditDopOffset, UpdateSourceTrigger=LostFocus}" Margin="2,3" VerticalContentAlignment="Center"/>
+                                        <TextBlock Grid.Row="1" Grid.Column="6" Text="Offset:" VerticalAlignment="Center" FontWeight="Bold" Margin="8,0,4,0"/>
+                                        <TextBox Grid.Row="1" Grid.Column="7" Text="{Binding EditDopOffset, UpdateSourceTrigger=LostFocus}" Margin="2,2" VerticalContentAlignment="Center"/>
                                     </Grid>
                                 </Border>
 
@@ -725,150 +777,141 @@
                             </DockPanel>
                         </TabItem>
 
-                        <!-- TAB 4: SERVICE INSPECTOR (PROPORTIONAL GRID LAYOUT SO DATAGRID VIRTUALIZATION STAYS ACTIVE) -->
+                        <!-- TAB 4: SERVICE INSPECTOR (FINITE-HEIGHT VIRTUALIZED GRIDS + SCROLL FOR LAPTOPS) -->
                         <TabItem Header="Service Inspector">
-                            <Grid Margin="10">
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="*"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="*"/>
-                                    <RowDefinition Height="Auto"/>
-                                </Grid.RowDefinitions>
-
-                                <StackPanel Grid.Row="0">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel Margin="10">
                                     <DockPanel Margin="0,0,0,6">
                                         <TextBlock Text="EDIT SELECTED SERVICE SPECIFICATION" FontWeight="Bold" FontSize="12" Foreground="#1B365D" VerticalAlignment="Center"/>
                                         <Button Content="Apply Service Changes" Style="{StaticResource SuccessButtonStyle}" Command="{Binding ApplyServiceEditsCommand}" HorizontalAlignment="Right"/>
                                     </DockPanel>
 
-                                    <Border Background="#F4F6F9" BorderBrush="#D5D8DC" BorderThickness="1" Padding="10" Margin="0,0,0,8">
+                                    <Border IsEnabled="{Binding HasSelectedService}" Background="#F4F6F9" BorderBrush="#D5D8DC" BorderThickness="1" Padding="8" Margin="0,0,0,8">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="130"/>
+                                                <ColumnDefinition Width="Auto"/>
                                                 <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="135"/>
+                                                <ColumnDefinition Width="Auto"/>
                                                 <ColumnDefinition Width="*"/>
                                             </Grid.ColumnDefinitions>
                                             <Grid.RowDefinitions>
-                                                <RowDefinition Height="28"/>
-                                                <RowDefinition Height="28"/>
-                                                <RowDefinition Height="28"/>
                                                 <RowDefinition Height="26"/>
+                                                <RowDefinition Height="26"/>
+                                                <RowDefinition Height="26"/>
+                                                <RowDefinition Height="24"/>
                                             </Grid.RowDefinitions>
 
-                                            <TextBlock Grid.Row="0" Grid.Column="0" Text="Service Name:" FontWeight="Bold" VerticalAlignment="Center"/>
-                                            <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding SelectedService.ShortName, UpdateSourceTrigger=LostFocus}" Margin="2,3" VerticalContentAlignment="Center"/>
+                                            <TextBlock Grid.Row="0" Grid.Column="0" Text="Service Name:" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                            <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding SelectedService.ShortName, UpdateSourceTrigger=LostFocus}" Margin="2,2" VerticalContentAlignment="Center"/>
 
-                                            <TextBlock Grid.Row="0" Grid.Column="2" Text="Service ID (SID):" FontWeight="Bold" VerticalAlignment="Center" Margin="10,0,0,0"/>
-                                            <TextBox Grid.Row="0" Grid.Column="3" Text="{Binding SelectedService.ServiceIdHex, UpdateSourceTrigger=LostFocus}" Margin="2,3" VerticalContentAlignment="Center"/>
+                                            <TextBlock Grid.Row="0" Grid.Column="2" Text="Service ID (SID):" FontWeight="Bold" VerticalAlignment="Center" Margin="10,0,6,0"/>
+                                            <TextBox Grid.Row="0" Grid.Column="3" Text="{Binding SelectedService.ServiceIdHex, UpdateSourceTrigger=LostFocus}" Margin="2,2" VerticalContentAlignment="Center"/>
 
-                                            <TextBlock Grid.Row="1" Grid.Column="0" Text="Data Category:" FontWeight="Bold" VerticalAlignment="Center"/>
-                                            <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding ServiceCategoryOptions}" SelectedItem="{Binding SelectedService.DataCategory, Mode=TwoWay}" Margin="2,3"/>
+                                            <TextBlock Grid.Row="1" Grid.Column="0" Text="Data Category:" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                            <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding ServiceCategoryOptions}" SelectedItem="{Binding SelectedService.DataCategory, Mode=TwoWay}" Margin="2,2"/>
 
-                                            <TextBlock Grid.Row="1" Grid.Column="2" Text="Addressing Mode:" FontWeight="Bold" VerticalAlignment="Center" Margin="10,0,0,0"/>
-                                            <ComboBox Grid.Row="1" Grid.Column="3" ItemsSource="{Binding AddressingOptions}" SelectedItem="{Binding SelectedService.Addressing, Mode=TwoWay}" Margin="2,3"/>
+                                            <TextBlock Grid.Row="1" Grid.Column="2" Text="Addressing Mode:" FontWeight="Bold" VerticalAlignment="Center" Margin="10,0,6,0"/>
+                                            <ComboBox Grid.Row="1" Grid.Column="3" ItemsSource="{Binding AddressingOptions}" SelectedItem="{Binding SelectedService.Addressing, Mode=TwoWay}" Margin="2,2"/>
 
-                                            <TextBlock Grid.Row="2" Grid.Column="0" Text="Semantic:" FontWeight="Bold" VerticalAlignment="Center"/>
-                                            <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding SelectedService.Semantic, UpdateSourceTrigger=LostFocus}" Margin="2,3" VerticalContentAlignment="Center"/>
+                                            <TextBlock Grid.Row="2" Grid.Column="0" Text="Semantic:" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                            <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding SelectedService.Semantic, UpdateSourceTrigger=LostFocus}" Margin="2,2" VerticalContentAlignment="Center"/>
 
-                                            <TextBlock Grid.Row="2" Grid.Column="2" Text="Sub-Function:" FontWeight="Bold" VerticalAlignment="Center" Margin="10,0,0,0"/>
-                                            <TextBox Grid.Row="2" Grid.Column="3" Text="{Binding SelectedService.SubFunctionHex, UpdateSourceTrigger=LostFocus}" Margin="2,3" VerticalContentAlignment="Center"/>
+                                            <TextBlock Grid.Row="2" Grid.Column="2" Text="Sub-Function:" FontWeight="Bold" VerticalAlignment="Center" Margin="10,0,6,0"/>
+                                            <TextBox Grid.Row="2" Grid.Column="3" Text="{Binding SelectedService.SubFunctionHex, UpdateSourceTrigger=LostFocus}" Margin="2,2" VerticalContentAlignment="Center"/>
 
-                                            <TextBlock Grid.Row="3" Grid.Column="0" Text="TX Request PDU:" FontWeight="Bold" VerticalAlignment="Center"/>
-                                            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding SelectedServiceRequestPreview}" Foreground="#0066CC" FontFamily="Consolas" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Row="3" Grid.Column="0" Text="TX Request PDU:" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding SelectedServiceRequestPreview}" Foreground="#0066CC" FontFamily="Consolas" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
 
-                                            <TextBlock Grid.Row="3" Grid.Column="2" Text="RX Pos Response PDU:" FontWeight="Bold" VerticalAlignment="Center" Margin="10,0,0,0"/>
-                                            <TextBlock Grid.Row="3" Grid.Column="3" Text="{Binding SelectedServiceResponsePreview}" Foreground="#0E6655" FontFamily="Consolas" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Row="3" Grid.Column="2" Text="RX Pos Response PDU:" FontWeight="Bold" VerticalAlignment="Center" Margin="10,0,6,0"/>
+                                            <TextBlock Grid.Row="3" Grid.Column="3" Text="{Binding SelectedServiceResponsePreview}" Foreground="#0E6655" FontFamily="Consolas" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                         </Grid>
                                     </Border>
 
-                                    <Border Background="#EAF2F8" BorderBrush="#AED6F1" BorderThickness="1" Padding="6,4" Margin="0,0,0,6">
+                                    <Border Background="#EAF2F8" BorderBrush="#AED6F1" BorderThickness="1" Padding="6,4" Margin="0,0,0,8">
                                         <WrapPanel Orientation="Horizontal">
                                             <TextBlock Text="Assign DOP to Selected Param:" FontWeight="Bold" Foreground="#1B365D" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                            <ComboBox ItemsSource="{Binding AvailableDops}" SelectedItem="{Binding SelectedParamAssignDop, Mode=TwoWay}" DisplayMemberPath="DisplayLabel" Width="250" Height="22" Margin="0,0,6,0"/>
-                                            <Button Content="Assign -> Req Param" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding AssignDopToRequestParamCommand}"/>
-                                            <Button Content="Assign -> Resp Param" Style="{StaticResource SuccessButtonStyle}" Command="{Binding AssignDopToResponseParamCommand}"/>
+                                            <ComboBox ItemsSource="{Binding AvailableDops}" SelectedItem="{Binding SelectedParamAssignDop, Mode=TwoWay}" DisplayMemberPath="DisplayLabel" Width="210" Height="22" Margin="0,1,6,1"/>
+                                            <Button Content="Assign -> Req Param" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding AssignDopToRequestParamCommand}" Margin="2,1"/>
+                                            <Button Content="Assign -> Resp Param" Style="{StaticResource SuccessButtonStyle}" Command="{Binding AssignDopToResponseParamCommand}" Margin="2,1"/>
                                         </WrapPanel>
                                     </Border>
-                                </StackPanel>
 
-                                <DockPanel Grid.Row="1" Margin="0,4,0,4">
-                                    <TextBlock Text="Request Parameters Structure (Editable)" FontWeight="Bold" Foreground="#1B365D" VerticalAlignment="Center"/>
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                        <Button Content="+ Add Req Param" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding AddRequestParamCommand}"/>
-                                        <Button Content="Delete Req Param" Style="{StaticResource DangerButtonStyle}" Command="{Binding DeleteRequestParamCommand}"/>
-                                    </StackPanel>
-                                </DockPanel>
+                                    <DockPanel Margin="0,4,0,4">
+                                        <TextBlock Text="Request Parameters Structure (Editable)" FontWeight="Bold" Foreground="#1B365D" VerticalAlignment="Center"/>
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                            <Button Content="+ Add Req Param" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding AddRequestParamCommand}"/>
+                                            <Button Content="Delete Req Param" Style="{StaticResource DangerButtonStyle}" Command="{Binding DeleteRequestParamCommand}"/>
+                                        </StackPanel>
+                                    </DockPanel>
 
-                                <DataGrid Grid.Row="2" ItemsSource="{Binding ServiceRequestParams}" SelectedItem="{Binding SelectedRequestParam, Mode=TwoWay}"
-                                          AutoGenerateColumns="False" IsReadOnly="False" CanUserAddRows="False"
-                                          ColumnHeaderStyle="{StaticResource ModernDataGridHeaderStyle}" RowHeight="24">
-                                    <DataGrid.Columns>
-                                        <DataGridTextColumn Header="Byte Pos" Binding="{Binding BytePosition}" Width="65"/>
-                                        <DataGridTextColumn Header="Parameter Name" Binding="{Binding Name}" Width="175"/>
-                                        <DataGridTextColumn Header="Semantic" Binding="{Binding Semantic}" Width="115"/>
-                                        <DataGridTemplateColumn Header="Type" Width="135" CellStyle="{StaticResource FastComboCellStyle}">
-                                            <DataGridTemplateColumn.CellTemplate>
-                                                <DataTemplate>
-                                                    <TextBlock Text="{Binding ParameterType}" VerticalAlignment="Center"/>
-                                                </DataTemplate>
-                                            </DataGridTemplateColumn.CellTemplate>
-                                            <DataGridTemplateColumn.CellEditingTemplate>
-                                                <DataTemplate>
-                                                    <ComboBox ItemsSource="{Binding DataContext.ParamTypeOptions, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                              SelectedItem="{Binding ParameterType, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                              Height="22"/>
-                                                </DataTemplate>
-                                            </DataGridTemplateColumn.CellEditingTemplate>
-                                        </DataGridTemplateColumn>
-                                        <DataGridTextColumn Header="Default Hex" Binding="{Binding DefaultValueHex}" Width="90"/>
-                                        <DataGridTextColumn Header="Bit Len" Binding="{Binding BitLength}" Width="60"/>
-                                        <DataGridTextColumn Header="DOP Ref" Binding="{Binding DopRef}" Width="*"/>
-                                    </DataGrid.Columns>
-                                </DataGrid>
+                                    <DataGrid ItemsSource="{Binding ServiceRequestParams}" SelectedItem="{Binding SelectedRequestParam, Mode=TwoWay}"
+                                              AutoGenerateColumns="False" IsReadOnly="False" CanUserAddRows="False"
+                                              Height="125"
+                                              ColumnHeaderStyle="{StaticResource ModernDataGridHeaderStyle}" RowHeight="24">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="Byte Pos" Binding="{Binding BytePosition}" Width="65"/>
+                                            <DataGridTextColumn Header="Parameter Name" Binding="{Binding Name}" Width="160"/>
+                                            <DataGridTextColumn Header="Semantic" Binding="{Binding Semantic}" Width="110"/>
+                                            <DataGridTemplateColumn Header="Type" Width="130" CellStyle="{StaticResource FastComboCellStyle}">
+                                                <DataGridTemplateColumn.CellTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding ParameterType}" VerticalAlignment="Center"/>
+                                                    </DataTemplate>
+                                                </DataGridTemplateColumn.CellTemplate>
+                                                <DataGridTemplateColumn.CellEditingTemplate>
+                                                    <DataTemplate>
+                                                        <ComboBox ItemsSource="{Binding DataContext.ParamTypeOptions, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                  SelectedItem="{Binding ParameterType, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                                  Height="22"/>
+                                                    </DataTemplate>
+                                                </DataGridTemplateColumn.CellEditingTemplate>
+                                            </DataGridTemplateColumn>
+                                            <DataGridTextColumn Header="Default Hex" Binding="{Binding DefaultValueHex}" Width="85"/>
+                                            <DataGridTextColumn Header="Bit Len" Binding="{Binding BitLength}" Width="60"/>
+                                            <DataGridTextColumn Header="DOP Ref" Binding="{Binding DopRef}" Width="*"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
 
-                                <DockPanel Grid.Row="3" Margin="0,8,0,4">
-                                    <TextBlock Text="Positive Response Parameters Structure (Editable)" FontWeight="Bold" Foreground="#1B365D" VerticalAlignment="Center"/>
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                        <Button Content="+ Add Resp Param" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding AddResponseParamCommand}"/>
-                                        <Button Content="Delete Resp Param" Style="{StaticResource DangerButtonStyle}" Command="{Binding DeleteResponseParamCommand}"/>
-                                    </StackPanel>
-                                </DockPanel>
+                                    <DockPanel Margin="0,10,0,4">
+                                        <TextBlock Text="Positive Response Parameters Structure (Editable)" FontWeight="Bold" Foreground="#1B365D" VerticalAlignment="Center"/>
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                            <Button Content="+ Add Resp Param" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding AddResponseParamCommand}"/>
+                                            <Button Content="Delete Resp Param" Style="{StaticResource DangerButtonStyle}" Command="{Binding DeleteResponseParamCommand}"/>
+                                        </StackPanel>
+                                    </DockPanel>
 
-                                <DataGrid Grid.Row="4" ItemsSource="{Binding ServiceResponseParams}" SelectedItem="{Binding SelectedResponseParam, Mode=TwoWay}"
-                                          AutoGenerateColumns="False" IsReadOnly="False" CanUserAddRows="False"
-                                          ColumnHeaderStyle="{StaticResource ModernDataGridHeaderStyle}" RowHeight="24">
-                                    <DataGrid.Columns>
-                                        <DataGridTextColumn Header="Byte Pos" Binding="{Binding BytePosition}" Width="65"/>
-                                        <DataGridTextColumn Header="Parameter Name" Binding="{Binding Name}" Width="175"/>
-                                        <DataGridTextColumn Header="Semantic" Binding="{Binding Semantic}" Width="115"/>
-                                        <DataGridTemplateColumn Header="Type" Width="135" CellStyle="{StaticResource FastComboCellStyle}">
-                                            <DataGridTemplateColumn.CellTemplate>
-                                                <DataTemplate>
-                                                    <TextBlock Text="{Binding ParameterType}" VerticalAlignment="Center"/>
-                                                </DataTemplate>
-                                            </DataGridTemplateColumn.CellTemplate>
-                                            <DataGridTemplateColumn.CellEditingTemplate>
-                                                <DataTemplate>
-                                                    <ComboBox ItemsSource="{Binding DataContext.ParamTypeOptions, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                              SelectedItem="{Binding ParameterType, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                              Height="22"/>
-                                                </DataTemplate>
-                                            </DataGridTemplateColumn.CellEditingTemplate>
-                                        </DataGridTemplateColumn>
-                                        <DataGridTextColumn Header="Default Hex" Binding="{Binding DefaultValueHex}" Width="90"/>
-                                        <DataGridTextColumn Header="Bit Len" Binding="{Binding BitLength}" Width="60"/>
-                                        <DataGridTextColumn Header="DOP Ref" Binding="{Binding DopRef}" Width="*"/>
-                                    </DataGrid.Columns>
-                                </DataGrid>
+                                    <DataGrid ItemsSource="{Binding ServiceResponseParams}" SelectedItem="{Binding SelectedResponseParam, Mode=TwoWay}"
+                                              AutoGenerateColumns="False" IsReadOnly="False" CanUserAddRows="False"
+                                              Height="125"
+                                              ColumnHeaderStyle="{StaticResource ModernDataGridHeaderStyle}" RowHeight="24">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="Byte Pos" Binding="{Binding BytePosition}" Width="65"/>
+                                            <DataGridTextColumn Header="Parameter Name" Binding="{Binding Name}" Width="160"/>
+                                            <DataGridTextColumn Header="Semantic" Binding="{Binding Semantic}" Width="110"/>
+                                            <DataGridTemplateColumn Header="Type" Width="130" CellStyle="{StaticResource FastComboCellStyle}">
+                                                <DataGridTemplateColumn.CellTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding ParameterType}" VerticalAlignment="Center"/>
+                                                    </DataTemplate>
+                                                </DataGridTemplateColumn.CellTemplate>
+                                                <DataGridTemplateColumn.CellEditingTemplate>
+                                                    <DataTemplate>
+                                                        <ComboBox ItemsSource="{Binding DataContext.ParamTypeOptions, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                  SelectedItem="{Binding ParameterType, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                                  Height="22"/>
+                                                    </DataTemplate>
+                                                </DataGridTemplateColumn.CellEditingTemplate>
+                                            </DataGridTemplateColumn>
+                                            <DataGridTextColumn Header="Default Hex" Binding="{Binding DefaultValueHex}" Width="85"/>
+                                            <DataGridTextColumn Header="Bit Len" Binding="{Binding BitLength}" Width="60"/>
+                                            <DataGridTextColumn Header="DOP Ref" Binding="{Binding DopRef}" Width="*"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
 
-                                <StackPanel Grid.Row="5" Margin="0,8,0,0">
-                                    <TextBlock Text="Negative Response Codes (NRCs - comma separated, e.g. '0x12 SubFunctionNotSupported, 0x31 RequestOutOfRange')" FontWeight="Bold" Foreground="#1B365D" Margin="0,0,0,4"/>
+                                    <TextBlock Text="Negative Response Codes (NRCs - comma separated, e.g. '0x12 SubFunctionNotSupported, 0x31 RequestOutOfRange')" FontWeight="Bold" Foreground="#1B365D" Margin="0,10,0,4"/>
                                     <TextBox Text="{Binding EditServiceNrcsText, UpdateSourceTrigger=PropertyChanged}" Height="26" VerticalContentAlignment="Center" Padding="6,0"/>
                                 </StackPanel>
-                            </Grid>
+                            </ScrollViewer>
                         </TabItem>
 
                         <!-- TAB 5: TROUBLE CODES (DTCS) - EDITABLE -->
@@ -954,113 +997,107 @@
                             </DockPanel>
                         </TabItem>
 
-                        <!-- TAB 7: ISO 22901 CONNECTIONS, TOPOLOGY & LAYER AUTHORING (VIRTUALIZED STAR GRID) -->
+                        <!-- TAB 7: ISO 22901 CONNECTIONS, TOPOLOGY & LAYER AUTHORING (FINITE-HEIGHT VIRTUALIZED GRIDS + SCROLL FOR LAPTOPS) -->
                         <TabItem Header="ISO Connections &amp; Topology">
-                            <Grid Margin="10">
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="1.2*"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="*"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="*"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="*"/>
-                                </Grid.RowDefinitions>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel Margin="8">
+                                    <!-- Layer Creation Bar -->
+                                    <Border Background="#EAF2F8" BorderBrush="#AED6F1" BorderThickness="1" CornerRadius="3" Padding="6" Margin="0,0,0,8">
+                                        <WrapPanel Orientation="Horizontal">
+                                            <TextBlock Text="New Layer Name:" VerticalAlignment="Center" FontWeight="Bold" Foreground="#1B365D" Margin="0,0,6,0"/>
+                                            <TextBox Text="{Binding NewEcuLayerName, UpdateSourceTrigger=PropertyChanged}" Width="150" Height="22" VerticalContentAlignment="Center" Margin="0,2,8,2"/>
+                                            <Button Content="+ Add ECU Variant" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding AddEcuVariantCommand}" Margin="2"/>
+                                            <Button Content="+ Add Base Variant" Style="{StaticResource SuccessButtonStyle}" Command="{Binding AddBaseVariantCommand}" Margin="2"/>
+                                            <Button Content="Delete Active Layer" Style="{StaticResource DangerButtonStyle}" Command="{Binding DeleteActiveLayerCommand}" Margin="2"/>
+                                        </WrapPanel>
+                                    </Border>
 
-                                <!-- Layer Creation Bar -->
-                                <Border Grid.Row="0" Background="#EAF2F8" BorderBrush="#AED6F1" BorderThickness="1" CornerRadius="3" Padding="8" Margin="0,0,0,8">
-                                    <WrapPanel Orientation="Horizontal">
-                                        <TextBlock Text="New Layer Name:" VerticalAlignment="Center" FontWeight="Bold" Foreground="#1B365D" Margin="0,0,6,0"/>
-                                        <TextBox Text="{Binding NewEcuLayerName, UpdateSourceTrigger=PropertyChanged}" Width="170" Height="22" VerticalContentAlignment="Center" Margin="0,0,8,0"/>
-                                        <Button Content="+ Add ECU Variant" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding AddEcuVariantCommand}"/>
-                                        <Button Content="+ Add Base Variant" Style="{StaticResource SuccessButtonStyle}" Command="{Binding AddBaseVariantCommand}"/>
-                                        <Button Content="Delete Active Layer" Style="{StaticResource DangerButtonStyle}" Command="{Binding DeleteActiveLayerCommand}"/>
-                                    </WrapPanel>
-                                </Border>
+                                    <!-- 1. PARENT-REFS Inheritance Connection Authoring -->
+                                    <DockPanel Margin="0,2,0,4">
+                                        <TextBlock Text="1. ISO 22901-1 Layer Inheritance Connections (PARENT-REFS)" FontWeight="Bold" Foreground="#1B365D" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                        <WrapPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                            <ComboBox ItemsSource="{Binding AvailableTargetLayers}" SelectedItem="{Binding SelectedParentTargetLayer, Mode=TwoWay}" DisplayMemberPath="ShortName" Width="140" Height="22" Margin="0,1,4,1"/>
+                                            <ComboBox ItemsSource="{Binding ParentRefTypeOptions}" SelectedItem="{Binding SelectedParentRefType, Mode=TwoWay}" Width="135" Height="22" Margin="0,1,4,1"/>
+                                            <Button Content="+ Link Parent Layer" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding AddParentRefConnectionCommand}" Margin="2,1"/>
+                                            <Button Content="Unlink Selected" Style="{StaticResource DangerButtonStyle}" Command="{Binding RemoveParentRefConnectionCommand}" Margin="2,1"/>
+                                        </WrapPanel>
+                                    </DockPanel>
+                                    <DataGrid ItemsSource="{Binding IsoConnections}" SelectedItem="{Binding SelectedIsoConnection, Mode=TwoWay}"
+                                              AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                              Height="125"
+                                              ColumnHeaderStyle="{StaticResource ModernDataGridHeaderStyle}" RowHeight="23" Margin="0,0,0,8">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="Child / Source Layer" Binding="{Binding SourceLayer}" Width="160"/>
+                                            <DataGridTextColumn Header="Source Type" Binding="{Binding SourceType}" Width="105"/>
+                                            <DataGridTextColumn Header="PARENT-REF Role" Binding="{Binding RelationType}" Width="140"/>
+                                            <DataGridTextColumn Header="Target Parent Layer" Binding="{Binding TargetLayer}" Width="155"/>
+                                            <DataGridTextColumn Header="Target Type" Binding="{Binding TargetType}" Width="100"/>
+                                            <DataGridTextColumn Header="DOCREF Container" Binding="{Binding DocRefContainer}" Width="120"/>
+                                            <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="120"/>
+                                            <DataGridTextColumn Header="Excluded" Binding="{Binding ExcludedItems}" Width="*"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
 
-                                <!-- 1. PARENT-REFS Inheritance Connection Authoring -->
-                                <DockPanel Grid.Row="1" Margin="0,2,0,4">
-                                    <TextBlock Text="1. ISO 22901-1 Layer Inheritance Connections (PARENT-REFS)" FontWeight="Bold" Foreground="#1B365D" VerticalAlignment="Center"/>
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                        <ComboBox ItemsSource="{Binding AvailableTargetLayers}" SelectedItem="{Binding SelectedParentTargetLayer, Mode=TwoWay}" DisplayMemberPath="ShortName" Width="160" Height="22" Margin="0,0,4,0"/>
-                                        <ComboBox ItemsSource="{Binding ParentRefTypeOptions}" SelectedItem="{Binding SelectedParentRefType, Mode=TwoWay}" Width="145" Height="22" Margin="0,0,4,0"/>
-                                        <Button Content="+ Link Parent Layer" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding AddParentRefConnectionCommand}"/>
-                                        <Button Content="Unlink Selected" Style="{StaticResource DangerButtonStyle}" Command="{Binding RemoveParentRefConnectionCommand}"/>
-                                    </StackPanel>
-                                </DockPanel>
-                                <DataGrid Grid.Row="2" ItemsSource="{Binding IsoConnections}" SelectedItem="{Binding SelectedIsoConnection, Mode=TwoWay}"
-                                          AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
-                                          ColumnHeaderStyle="{StaticResource ModernDataGridHeaderStyle}" RowHeight="23" Margin="0,0,0,8">
-                                    <DataGrid.Columns>
-                                        <DataGridTextColumn Header="Child / Source Layer" Binding="{Binding SourceLayer}" Width="180"/>
-                                        <DataGridTextColumn Header="Source Type" Binding="{Binding SourceType}" Width="115"/>
-                                        <DataGridTextColumn Header="PARENT-REF Role" Binding="{Binding RelationType}" Width="150"/>
-                                        <DataGridTextColumn Header="Target Parent Layer" Binding="{Binding TargetLayer}" Width="165"/>
-                                        <DataGridTextColumn Header="Target Type" Binding="{Binding TargetType}" Width="105"/>
-                                        <DataGridTextColumn Header="DOCREF Container" Binding="{Binding DocRefContainer}" Width="130"/>
-                                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="130"/>
-                                        <DataGridTextColumn Header="Excluded" Binding="{Binding ExcludedItems}" Width="*"/>
-                                    </DataGrid.Columns>
-                                </DataGrid>
+                                    <!-- 2. ODX-V Vehicle Logical Links -->
+                                    <TextBlock Text="2. ISO 22901-1 Vehicle Topology &amp; Logical Links (ODX-V)" FontWeight="Bold" Foreground="#1B365D" Margin="0,2,0,4"/>
+                                    <DataGrid ItemsSource="{Binding LogicalLinksView}"
+                                              AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                              Height="115"
+                                              ColumnHeaderStyle="{StaticResource ModernDataGridHeaderStyle}" RowHeight="23" Margin="0,0,0,8">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="Vehicle Model" Binding="{Binding VehicleModel}" Width="120"/>
+                                            <DataGridTextColumn Header="Logical Link" Binding="{Binding LogicalLinkName}" Width="130"/>
+                                            <DataGridTextColumn Header="Role" Binding="{Binding Role}" Width="135"/>
+                                            <DataGridTextColumn Header="Physical Bus" Binding="{Binding PhysicalBus}" Width="115"/>
+                                            <DataGridTextColumn Header="Protocol" Binding="{Binding Protocol}" Width="105"/>
+                                            <DataGridTextColumn Header="BaseVariant" Binding="{Binding BaseVariant}" Width="135"/>
+                                            <DataGridTextColumn Header="FunctionalGroup" Binding="{Binding FunctionalGroup}" Width="105"/>
+                                            <DataGridTextColumn Header="Req ID" Binding="{Binding PhysicalReqId}" Width="65"/>
+                                            <DataGridTextColumn Header="Resp ID" Binding="{Binding PhysicalRespId}" Width="65"/>
+                                            <DataGridTextColumn Header="Func ID" Binding="{Binding FunctionalReqId}" Width="*"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
 
-                                <!-- 2. ODX-V Vehicle Logical Links -->
-                                <TextBlock Grid.Row="3" Text="2. ISO 22901-1 Vehicle Topology &amp; Logical Links (ODX-V)" FontWeight="Bold" Foreground="#1B365D" Margin="0,2,0,4"/>
-                                <DataGrid Grid.Row="4" ItemsSource="{Binding LogicalLinksView}"
-                                          AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
-                                          ColumnHeaderStyle="{StaticResource ModernDataGridHeaderStyle}" RowHeight="23" Margin="0,0,0,8">
-                                    <DataGrid.Columns>
-                                        <DataGridTextColumn Header="Vehicle Model" Binding="{Binding VehicleModel}" Width="140"/>
-                                        <DataGridTextColumn Header="Logical Link" Binding="{Binding LogicalLinkName}" Width="140"/>
-                                        <DataGridTextColumn Header="Role" Binding="{Binding Role}" Width="150"/>
-                                        <DataGridTextColumn Header="Physical Bus" Binding="{Binding PhysicalBus}" Width="130"/>
-                                        <DataGridTextColumn Header="Protocol" Binding="{Binding Protocol}" Width="115"/>
-                                        <DataGridTextColumn Header="BaseVariant" Binding="{Binding BaseVariant}" Width="150"/>
-                                        <DataGridTextColumn Header="FunctionalGroup" Binding="{Binding FunctionalGroup}" Width="115"/>
-                                        <DataGridTextColumn Header="Req ID" Binding="{Binding PhysicalReqId}" Width="70"/>
-                                        <DataGridTextColumn Header="Resp ID" Binding="{Binding PhysicalRespId}" Width="70"/>
-                                        <DataGridTextColumn Header="Func ID" Binding="{Binding FunctionalReqId}" Width="*"/>
-                                    </DataGrid.Columns>
-                                </DataGrid>
+                                    <!-- 3. ECU Variant Identification Patterns Authoring -->
+                                    <DockPanel Margin="0,2,0,4">
+                                        <TextBlock Text="3. ECU Variant Identification Patterns (ECU-VARIANT-PATTERNS)" FontWeight="Bold" Foreground="#1B365D" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                        <WrapPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                            <TextBox Text="{Binding NewPatternName, UpdateSourceTrigger=PropertyChanged}" Width="80" Height="22" ToolTip="Pattern Name" Margin="0,1,4,1"/>
+                                            <TextBox Text="{Binding NewPatternService, UpdateSourceTrigger=PropertyChanged}" Width="135" Height="22" ToolTip="Service Name" Margin="0,1,4,1"/>
+                                            <TextBox Text="{Binding NewPatternParam, UpdateSourceTrigger=PropertyChanged}" Width="80" Height="22" ToolTip="Param Name" Margin="0,1,4,1"/>
+                                            <TextBox Text="{Binding NewPatternExpectedValue, UpdateSourceTrigger=PropertyChanged}" Width="75" Height="22" ToolTip="Expected Value" Margin="0,1,4,1"/>
+                                            <Button Content="+ Add Pattern" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding AddVariantPatternCommand}" Margin="2,1"/>
+                                            <Button Content="Delete Pattern" Style="{StaticResource DangerButtonStyle}" Command="{Binding DeleteVariantPatternCommand}" Margin="2,1"/>
+                                        </WrapPanel>
+                                    </DockPanel>
+                                    <DataGrid ItemsSource="{Binding VariantPatternsView}" SelectedItem="{Binding SelectedVariantPattern, Mode=TwoWay}"
+                                              AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                              Height="115"
+                                              ColumnHeaderStyle="{StaticResource ModernDataGridHeaderStyle}" RowHeight="23" Margin="0,0,0,8">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="ECU Variant" Binding="{Binding EcuVariant}" Width="180"/>
+                                            <DataGridTextColumn Header="Pattern Name" Binding="{Binding PatternName}" Width="125"/>
+                                            <DataGridTextColumn Header="Diagnostic Service (DIAG-COMM)" Binding="{Binding DiagService}" Width="210"/>
+                                            <DataGridTextColumn Header="Response Parameter" Binding="{Binding ParameterName}" Width="135"/>
+                                            <DataGridTextColumn Header="Expected Match Value" Binding="{Binding ExpectedValue}" Width="*"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
 
-                                <!-- 3. ECU Variant Identification Patterns Authoring -->
-                                <DockPanel Grid.Row="5" Margin="0,2,0,4">
-                                    <TextBlock Text="3. ECU Variant Identification Patterns (ECU-VARIANT-PATTERNS)" FontWeight="Bold" Foreground="#1B365D" VerticalAlignment="Center"/>
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                        <TextBox Text="{Binding NewPatternName, UpdateSourceTrigger=PropertyChanged}" Width="90" Height="22" ToolTip="Pattern Name" Margin="0,0,4,0"/>
-                                        <TextBox Text="{Binding NewPatternService, UpdateSourceTrigger=PropertyChanged}" Width="150" Height="22" ToolTip="Service Name" Margin="0,0,4,0"/>
-                                        <TextBox Text="{Binding NewPatternParam, UpdateSourceTrigger=PropertyChanged}" Width="90" Height="22" ToolTip="Param Name" Margin="0,0,4,0"/>
-                                        <TextBox Text="{Binding NewPatternExpectedValue, UpdateSourceTrigger=PropertyChanged}" Width="90" Height="22" ToolTip="Expected Value" Margin="0,0,4,0"/>
-                                        <Button Content="+ Add Pattern" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding AddVariantPatternCommand}"/>
-                                        <Button Content="Delete Pattern" Style="{StaticResource DangerButtonStyle}" Command="{Binding DeleteVariantPatternCommand}"/>
-                                    </StackPanel>
-                                </DockPanel>
-                                <DataGrid Grid.Row="6" ItemsSource="{Binding VariantPatternsView}" SelectedItem="{Binding SelectedVariantPattern, Mode=TwoWay}"
-                                          AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
-                                          ColumnHeaderStyle="{StaticResource ModernDataGridHeaderStyle}" RowHeight="23" Margin="0,0,0,8">
-                                    <DataGrid.Columns>
-                                        <DataGridTextColumn Header="ECU Variant" Binding="{Binding EcuVariant}" Width="200"/>
-                                        <DataGridTextColumn Header="Pattern Name" Binding="{Binding PatternName}" Width="140"/>
-                                        <DataGridTextColumn Header="Diagnostic Service (DIAG-COMM)" Binding="{Binding DiagService}" Width="230"/>
-                                        <DataGridTextColumn Header="Response Parameter" Binding="{Binding ParameterName}" Width="150"/>
-                                        <DataGridTextColumn Header="Expected Match Value" Binding="{Binding ExpectedValue}" Width="*"/>
-                                    </DataGrid.Columns>
-                                </DataGrid>
-
-                                <!-- 4. ISO Consistency Validation -->
-                                <TextBlock Grid.Row="7" Text="4. ISO 22901 Cross-Reference Consistency Check" FontWeight="Bold" Foreground="#1B365D" Margin="0,2,0,4"/>
-                                <DataGrid Grid.Row="8" ItemsSource="{Binding ConsistencyIssuesView}"
-                                          AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
-                                          ColumnHeaderStyle="{StaticResource ModernDataGridHeaderStyle}" RowHeight="23">
-                                    <DataGrid.Columns>
-                                        <DataGridTextColumn Header="Severity" Binding="{Binding Severity}" Width="80"/>
-                                        <DataGridTextColumn Header="ISO Rule" Binding="{Binding StandardRule}" Width="210"/>
-                                        <DataGridTextColumn Header="Source Object" Binding="{Binding SourceObject}" Width="180"/>
-                                        <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*"/>
-                                    </DataGrid.Columns>
-                                </DataGrid>
-                            </Grid>
+                                    <!-- 4. ISO Consistency Validation -->
+                                    <TextBlock Text="4. ISO 22901 Cross-Reference Consistency Check" FontWeight="Bold" Foreground="#1B365D" Margin="0,2,0,4"/>
+                                    <DataGrid ItemsSource="{Binding ConsistencyIssuesView}"
+                                              AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                              Height="115"
+                                              ColumnHeaderStyle="{StaticResource ModernDataGridHeaderStyle}" RowHeight="23">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="Severity" Binding="{Binding Severity}" Width="80"/>
+                                            <DataGridTextColumn Header="ISO Rule" Binding="{Binding StandardRule}" Width="190"/>
+                                            <DataGridTextColumn Header="Source Object" Binding="{Binding SourceObject}" Width="165"/>
+                                            <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </StackPanel>
+                            </ScrollViewer>
                         </TabItem>
 
                         <!-- TAB 8: PDX MANIFEST & ABLOCKS (ISO 22901-2) -->
@@ -1068,7 +1105,7 @@
                             <Grid Margin="6">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="190"/>
+                                    <RowDefinition Height="135"/>
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="*"/>
                                 </Grid.RowDefinitions>
@@ -1114,7 +1151,7 @@
                                 </DataGrid.Columns>
                             </DataGrid>
                         </TabItem>
-                    </TabControl>
+                    </views:PersistentTabControl>
                 </DockPanel>
             </Border>
         </Grid>
